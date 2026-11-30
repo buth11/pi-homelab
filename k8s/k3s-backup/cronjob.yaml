@@ -48,7 +48,7 @@ spec:
             # Same recipient as the Vaultwarden backups: one private key
             # (kept outside the cluster) restores both.
             - name: AGE_RECIPIENT
-              value: age1qpz74sxstqqhsn5qx0spaanpsul0qayyxpn9lp42f59tnhd065aq9456l5
+              value: age1r7h92hthfz9gnpvgd6nez5g947uc4fww758g98fh0f6ulahlkqnqe0mra0
             - name: ACCESS_KEY
               valueFrom:
                 secretKeyRef:

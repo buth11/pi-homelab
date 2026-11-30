@@ -343,7 +343,7 @@ After the fix, the slow and fast burn alerts clear on their own once the 5-minut
 
 **What:** nightly CronJob `vaultwarden-backup` (03:30 Europe/Warsaw, runs on `g3-worker3` where the data volume lives). It takes a consistent SQLite copy with the online backup API, checks it with `integrity_check`, archives it with `rsa_key.pem` and attachments, encrypts it with **age** and uploads it to the MinIO bucket `backups` under `vaultwarden/`. Objects older than 14 days are pruned. Source: `k8s/vaultwarden/backup/`.
 
-**Encryption:** only the public key is in the cluster. The private key is `~/.config/homelab-backup/age.key` on the admin workstation, with an offline copy kept outside the devcontainer. Without it, the backups cannot be read at all.
+**Encryption:** only the public key is in the cluster. The private key and where its copies are kept are covered in [Backup encryption key (age)](#backup-encryption-key-age). Without it, the backups cannot be read at all.
 
 **Alerts:** `VaultwardenBackupFailed` (critical), `VaultwardenBackupStale` (no success in 26 h, critical), `VaultwardenBackupNeverRan` (warning).
 
@@ -359,8 +359,11 @@ A healthy run ends with `ok key=vaultwarden/... bytes=...`.
 kubectl create job --from=cronjob/vaultwarden-backup vaultwarden-backup-manual -n vaultwarden
 ```
 
-**Restore (tested 2026-10-04 on a copy of the nightly backup, `db.sqlite3` passed `PRAGMA integrity_check`):**
-1. Download the object from the `backups` bucket (`vaultwarden/vaultwarden-<stamp>.tar.gz.age`), for example with boto3 through a port-forward to `svc/minio` 9000.
+**Restore (last drill passed 2026-11-30 on `vaultwarden-20261130T125856Z`, `db.sqlite3` passed `PRAGMA integrity_check`):**
+1. Download the object from the `backups` bucket (`vaultwarden/vaultwarden-<stamp>.tar.gz.age`) into a private temp dir outside the repo (`W=$(mktemp -d) && chmod 700 $W && cd $W`):
+   ```
+   kubectl exec -n minio deploy/minio -- sh -c 'mc alias set r http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null; mc cat r/backups/vaultwarden/vaultwarden-<stamp>.tar.gz.age' > vaultwarden-<stamp>.tar.gz.age
+   ```
 2. Decrypt and unpack on the admin workstation:
    ```
    age -d -i ~/.config/homelab-backup/age.key -o restore.tar.gz vaultwarden-<stamp>.tar.gz.age && tar -xzf restore.tar.gz
@@ -374,7 +377,7 @@ kubectl create job --from=cronjob/vaultwarden-backup vaultwarden-backup-manual -
 
 **Restore from the TrueNAS copy (tested 2026-10-04):** the same object is on the share `vaultwarden-backups`, folder `vaultwarden/`. Download it with `smbclient //192.168.50.21/vaultwarden-backups -U vwbackup -c 'cd vaultwarden; get <file> restore.age'` (password typed at the prompt), then decrypt and check it exactly as in step 2 and 3 above. Remove the decrypted files afterwards, because they contain `rsa_key.pem`.
 
-**Not done yet:** scheduled verification. Restores are only tested by hand, so a backup that silently stopped being decryptable would be found late. A quarterly restore drill is the next improvement.
+**Restore drill: monthly, by hand.** Steps 1–3 above, then delete the temp dir. Record the date in the "last drill passed" line. This gap was real: from 2026-10-04 to 2026-11-30 every backup was encrypted to a key that no longer existed, and all alerts stayed green ([postmortem](postmortems/2026-11-30-backup-age-key-lost.md)). The drill cannot be automated inside the cluster without putting the private key there.
 
 ## k3s datastore backup
 
@@ -406,7 +409,7 @@ kubectl logs -n k3s-backup job/<last-job-name>      # healthy: "snapshot ok ... 
 kubectl create job --from=cronjob/k3s-db-backup k3s-db-backup-manual -n k3s-backup
 ```
 
-**Restore drill (decrypt and check, no cluster changes).** Run this on the workstation that holds the age private key:
+**Restore drill (decrypt and check, no cluster changes).** Last passed 2026-11-30 on `k3s-db-20261130T125911Z` (integrity ok, 2514 kine rows, token present). Monthly, together with the Vaultwarden drill. Run it in a private temp dir outside the repo (`W=$(mktemp -d) && chmod 700 $W && cd $W`) with the key from [Backup encryption key (age)](#backup-encryption-key-age):
 ```
 # fetch the newest copy from MinIO (the TrueNAS copy is the same file)
 kubectl exec -n minio deploy/minio -- sh -c 'mc alias set r http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null; mc ls r/k3s-backup/pi4-master/'
@@ -429,6 +432,52 @@ cat meta.json; test -s token && echo "token present"
 4. Workloads with `local-path` PVCs on pi4-master (dashboard `smart-data`) come back empty. Their own backups cover them (dashboard: MinIO `smart-report`).
 
 **Credentials:** Secret `k3s-backup-s3` holds the MinIO user `k3s-db-backup`, whose policy is limited to bucket `k3s-backup`. It was created by hand; the placeholder is `k8s/k3s-backup/s3-secret.yaml`.
+
+## Backup encryption key (age)
+
+**What:** one age key pair encrypts both the Vaultwarden and the k3s datastore backups. The cluster only holds the **public** key (`AGE_RECIPIENT` in `k8s/vaultwarden/backup/vaultwarden-backup.yaml` and `k8s/k3s-backup/cronjob.yaml`):
+```
+age1r7h92hthfz9gnpvgd6nez5g947uc4fww758g98fh0f6ulahlkqnqe0mra0    (since 2026-11-30)
+```
+The previous key `age1qpz74…456l5` was lost. Any backup encrypted to it cannot be read ([postmortem](postmortems/2026-11-30-backup-age-key-lost.md)).
+
+**Where the private key is.** It must always exist in at least two places outside the homelab:
+
+| Copy | Location | Role |
+|---|---|---|
+| Primary | Windows host, `%USERPROFILE%\.config\homelab-backup\age.key` (access limited to the user with `icacls`) | everyday use |
+| Offline 1 | USB stick, `homelab-backup\age.key` | disaster copy |
+| Offline 2 | paper (secret line + public key + date), kept apart from the USB stick | disaster copy |
+| Working | devcontainer `~/.config/homelab-backup/age.key`, copied in with `docker cp` | convenience only, **not a backup** of the key |
+
+**Never keep the only copy** in MinIO or TrueNAS (next to the encrypted data), in Vaultwarden (needed to restore it), or in the devcontainer (disposable).
+
+**Format:** a text file. The secret is one 74-character line starting with `AGE-SECRET-KEY-1`, after two optional `#` comment lines (`created`, `public key`).
+
+**Check that a copy is good** (twice a year, and after making any new copy):
+```
+age-keygen -y <path-to-copy>      # must print the public key above
+```
+
+**Put the key into the devcontainer for a drill** (PowerShell on the host, then in the container):
+```
+docker cp $env:USERPROFILE\.config\homelab-backup\age.key <container-id>:/home/vscode/.config/homelab-backup/age.key
+sudo chown vscode: ~/.config/homelab-backup/age.key && chmod 600 ~/.config/homelab-backup/age.key
+```
+
+**Rotate the key** (it was lost, or may have leaked):
+1. On the host: `age-keygen -o $env:USERPROFILE\.config\homelab-backup\age.key` (install with `winget install --id FiloSottile.age`). Note the printed public key.
+2. Round trip: `"test" | age -a -r <new-public-key> | age -d -i <key-file>` must print `test`. Use `-a`, because PowerShell 5.1 corrupts binary data in pipes.
+3. Make both offline copies and check each with `age-keygen -y`. **Do not continue without them.**
+4. Replace `AGE_RECIPIENT` in both manifests. `git diff` and `kubectl diff` must show only those two lines. Then `kubectl apply -f k8s/vaultwarden/backup/vaultwarden-backup.yaml -f k8s/k3s-backup/cronjob.yaml`.
+5. **Read the live value back before running any Job.** A Job copies the CronJob template when it is created, so a Job created before the `apply` still uses the old key:
+   ```
+   kubectl get cronjob -n vaultwarden vaultwarden-backup -o jsonpath='{.spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name=="AGE_RECIPIENT")].value}{"\n"}'
+   kubectl get cronjob -n k3s-backup k3s-db-backup -o jsonpath='{.spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name=="AGE_RECIPIENT")].value}{"\n"}'
+   ```
+6. Run both backups now (`kubectl create job --from=cronjob/…`), then run the restore drill for both ([Vaultwarden](#vaultwarden-backup), [k3s](#k3s-datastore-backup)).
+7. If the old key leaked rather than was lost, delete the old encrypted objects in MinIO and TrueNAS once the new backups have passed the drill.
+8. Update the public key and date in this section.
 
 ## Pi-hole DNS unreachable or wrong answers
 
