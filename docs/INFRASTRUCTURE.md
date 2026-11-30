@@ -37,7 +37,7 @@ Three pools on TrueNAS, role-separated by workload:
 | Pool | Size | Layout | Used for |
 |---|---|---|---|
 | `tank-fast` | ~903 GiB | all-SSD mirrors | Proxmox VM disks (NFS), K3s PVs (SMB) |
-| `tank-bulk` | ~10.8 TiB | HDD mirrors + SLOG/L2ARC on spare SSDs | Jellyfin media, backups |
+| `tank-bulk` | ~10.8 TiB | SSD + HDD mirrors, SLOG on spare SSDs (L2ARC removed 2026-11-30, see architecture.md §3.1) | Jellyfin media, downloads, Syncthing, backups |
 | `scratch-nvme` | ~899 GiB | single NVMe, no redundancy | scratch/working data — **treat as disposable** |
 
 Snapshot schedule:

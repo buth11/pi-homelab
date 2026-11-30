@@ -76,19 +76,35 @@ split into three pools:
 | Pool | Vdevs | Usable | Purpose |
 |---|---|---|---|
 | `tank-fast` | 2x mirror (SATA SSD + 1 NVMe) | ~903 GiB | VM disks (NFS), K3s persistent volumes (SMB) |
-| `tank-bulk` | 2x mirror (1.82 TiB + 9.1 TiB HDD) + SLOG + L2ARC | ~10.8 TiB | Media library, backups |
+| `tank-bulk` | 2x mirror (1.82 TiB SSD + 9.1 TiB HDD) + SLOG | ~10.8 TiB | Media library, downloads, Syncthing, backups |
 | `scratch-nvme` | 1x single NVMe (no redundancy) | ~899 GiB | Scratch / working data, no protection needed |
 
 **Design rationale:**
 - All-flash `tank-fast` for latency-sensitive VM and container storage;
   spinning-disk `tank-bulk` for capacity-bound, mostly-sequential media
   workloads.
-- `tank-bulk`'s SLOG and L2ARC are intentionally placed on the cheapest,
-  most easily replaceable 250GB SATA SSDs in the disk inventory. SLOG
-  absorbs the heaviest sustained write load (every sync write) and L2ARC
-  absorbs continuous read-cache churn -- both are the most write-intensive
-  roles in the system, so they were deliberately assigned to disposable
-  hardware rather than to the more valuable NVMe/larger-capacity SSDs.
+- `tank-bulk`'s SLOG sits on the cheapest, most easily replaceable 250GB
+  SATA SSDs in the inventory. The assumption was that it would take the
+  heaviest sustained write load (every sync write). **Measured reality
+  (2026-11-30):** ~0.4 GB/day per SLOG SSD. Clients write to `tank-bulk`
+  over SMB, which is asynchronous, so there are almost no sync writes to
+  absorb. The only real sync-write workload is the Home Assistant VM disk
+  over NFS, and that lives on `tank-fast`, which has no SLOG, so its ZIL
+  writes land twice on the pool SSDs (~21 GB/day per SSD, still ~40 years
+  of rated endurance). Moving the SLOG to `tank-fast` is a possible
+  follow-up, not urgent.
+- **L2ARC was removed on 2026-11-30.** It ran on three SanDisk X400 256GB
+  (`sdb`/`sdc`/`sdd`, now unassigned spares). With ~17 GiB of ARC in 29 GB
+  RAM, the ARC hit ratio was 99.9% (1.26 billion hits since boot). L2ARC
+  served 362k hits, about 0.03% of reads. In return it wrote 273 GB in one
+  month, and ~25 GB/day per SSD during large sequential reads (media
+  streaming, bulk copies), because every ARC eviction is fed to L2ARC.
+  Those X400s were already the most worn SSDs in the lab (12-21% of their
+  80 TBW rating), so it was wear with no measurable benefit. Re-adding a
+  cache vdev only makes sense if ARC hit ratio drops noticeably, e.g. with
+  far more hot data than RAM. Check `/proc/spl/kstat/zfs/arcstats`
+  (`hits`/`misses`) first. Disk wear per role is tracked by the dashboard
+  Disks tab (smart-report).
 - `scratch-nvme` intentionally has no redundancy -- it holds only
   regenerable/transient data (container image cache, working files), so
   the extra usable capacity from skipping mirroring was preferred over
