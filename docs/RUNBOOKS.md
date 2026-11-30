@@ -376,6 +376,60 @@ kubectl create job --from=cronjob/vaultwarden-backup vaultwarden-backup-manual -
 
 **Not done yet:** scheduled verification. Restores are only tested by hand, so a backup that silently stopped being decryptable would be found late. A quarterly restore drill is the next improvement.
 
+## k3s datastore backup
+
+**What:** CronJob `k3s-db-backup` in namespace `k3s-backup`, every 6 h (`20 */6 * * *`, Europe/Warsaw), pinned to `pi4-master`. The single k3s server keeps all cluster state in SQLite at `/var/lib/rancher/k3s/server/db/state.db` on an **SD card**. That card gets ~7 GB/day of writes from k3s and has no SMART, so it can die without warning.
+
+The job runs these steps:
+1. Takes a consistent online snapshot with the SQLite backup API. k3s keeps running.
+2. Checks the snapshot with `PRAGMA integrity_check`.
+3. Packs it with the server **token** and a `meta.json` into a tar.gz. The token is needed for a restore, because the cluster CA in the datastore is encrypted with it.
+4. Encrypts the archive with **age**, using the same public key as the Vaultwarden backups.
+5. Writes it to:
+   - **TrueNAS** (PVC `k3s-db-backups` on `smb-tank-fast`, ZFS-snapshotted). This copy is **required**: if it fails, the job fails.
+   - **MinIO** bucket `k3s-backup`, prefix `pi4-master/`. This copy is **best effort**, because MinIO runs on g3, which is off at times.
+6. Prunes copies older than 7 days in both places.
+
+All temporary files are on tmpfs, so the backup does not add SD wear. Source: `k8s/k3s-backup/`.
+
+**Why encryption is mandatory:** k3s secrets-encryption is **off**, so `state.db` contains every Secret in plain text: VPN key, MinIO and dashboard credentials, and so on.
+
+**Alerts:**
+- `K3sDatastoreBackupStale`: no success in 26 h, which is 4+ missed runs (critical).
+- `K3sDatastoreBackupFailed`: a single run failed (warning).
+- `K3sDatastoreBackupNeverRan` (warning).
+
+**Check / run now:**
+```
+kubectl get cronjob,job -n k3s-backup
+kubectl logs -n k3s-backup job/<last-job-name>      # healthy: "snapshot ok ... TrueNAS: wrote ... MinIO: wrote ..."
+kubectl create job --from=cronjob/k3s-db-backup k3s-db-backup-manual -n k3s-backup
+```
+
+**Restore drill (decrypt and check, no cluster changes).** Run this on the workstation that holds the age private key:
+```
+# fetch the newest copy from MinIO (the TrueNAS copy is the same file)
+kubectl exec -n minio deploy/minio -- sh -c 'mc alias set r http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null; mc ls r/k3s-backup/pi4-master/'
+kubectl exec -n minio deploy/minio -- sh -c 'mc alias set r http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null; mc cat r/k3s-backup/pi4-master/<file>' > k3s.tar.gz.age
+age -d -i <path-to-age.key> -o k3s.tar.gz k3s.tar.gz.age && tar -xzf k3s.tar.gz
+python3 -c "import sqlite3; c=sqlite3.connect('state.db'); print(c.execute('PRAGMA integrity_check').fetchone(), c.execute('select count(*) from kine').fetchone())"
+cat meta.json; test -s token && echo "token present"
+```
+`integrity_check` must print `('ok',)`. Delete the decrypted files afterwards: they contain the token and every cluster Secret.
+
+**Restore onto pi4-master** (for example after an SD failure, on a freshly installed node). Follows the k3s SQLite backup/restore procedure:
+1. Install the **same k3s version** as before (see "Upgrading K3s" above for the pinned version), then stop it with `sudo systemctl stop k3s`.
+2. Copy the restored files into place:
+   ```
+   sudo rm -f /var/lib/rancher/k3s/server/db/state.db-wal /var/lib/rancher/k3s/server/db/state.db-shm
+   sudo install -m 600 -o root -g root state.db /var/lib/rancher/k3s/server/db/state.db
+   sudo install -m 600 -o root -g root token    /var/lib/rancher/k3s/server/token
+   ```
+3. Start k3s with `sudo systemctl start k3s` and check `kubectl get nodes`. The agents reconnect on their own, because the token is the same.
+4. Workloads with `local-path` PVCs on pi4-master (dashboard `smart-data`) come back empty. Their own backups cover them (dashboard: MinIO `smart-report`).
+
+**Credentials:** Secret `k3s-backup-s3` holds the MinIO user `k3s-db-backup`, whose policy is limited to bucket `k3s-backup`. It was created by hand; the placeholder is `k8s/k3s-backup/s3-secret.yaml`.
+
 ## Pi-hole DNS unreachable or wrong answers
 
 **Alerts:** `PiholeDnsBurnFast` (critical), `PiholeDnsBurnSlow` (warning), `PiholeDnsProbeMissing` (critical), `PiholeUpstreamDnsFailing` (warning). Source: DNS probes in `k8s/monitoring/pihole-dns-probes.yaml`, SLO in `k8s/monitoring/pihole-dns-slo.yaml`.

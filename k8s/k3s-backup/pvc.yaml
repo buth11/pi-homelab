@@ -1,0 +1,15 @@
+# Second copy of the k3s datastore backups on TrueNAS (tank-fast/k3s-pv,
+# ZFS-snapshotted). Holds only age-encrypted tarballs, no live SQLite, so SMB
+# is fine here. MinIO (on g3-worker3, which is off at times) is the other copy.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: k3s-db-backups
+  namespace: k3s-backup
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: smb-tank-fast
+  resources:
+    requests:
+      storage: 5Gi
