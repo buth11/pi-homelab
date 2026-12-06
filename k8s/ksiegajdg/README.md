@@ -14,4 +14,8 @@ Uwagi:
 - To pierwsza NetworkPolicy w klastrze: wejście tylko z namespace `tailscale`, wyjście DNS + 443/993 do adresów publicznych.
   Sprawdzone 2026-12-06: sondy kubeleta działają, LAN (np. 192.168.50.10:6443) jest odrzucany.
 
+Kopie: CronJob `ksiegajdg-kopia` (2:15) kopiuje zaszyfrowany `/dane/sejf.enc` na PVC `ksiegajdg-kopie` (smb-tank-fast,
+snapshoty ZFS), 30 dni + najnowsza z miesiąca przez 24 miesiące; pod kopii ma NetworkPolicy blokującą cały ruch.
+Alerty: `kopia-alerts.yaml`. Kopia ręczna: `kubectl -n ksiegajdg create job --from=cronjob/ksiegajdg-kopia kopia-reczna`.
+
 Pełna instrukcja (pierwsze uruchomienie, aktualizacja, kopie, odzyskiwanie): `docs/wdrozenie.md` w repozytorium KsięgaJDG.

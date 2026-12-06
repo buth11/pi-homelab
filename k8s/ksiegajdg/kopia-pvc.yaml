@@ -1,0 +1,14 @@
+# Kopie zaszyfrowanego sejfu na TrueNAS (tank-fast/k3s-pv, snapshoty ZFS). Pliki są szyfrowane przez aplikację
+# (AES-256-GCM), więc udział nie musi być osobny. Uwaga: smb-tank-fast ma reclaimPolicy Delete, więc nie usuwaj
+# tego PVC ani namespace bez przeniesienia kopii.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ksiegajdg-kopie
+  namespace: ksiegajdg
+spec:
+  accessModes: ["ReadWriteMany"]
+  storageClassName: smb-tank-fast
+  resources:
+    requests:
+      storage: 5Gi
