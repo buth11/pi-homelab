@@ -61,7 +61,7 @@ spec:
             memory: 256Mi
           limits:
             cpu: 2000m
-            memory: 1Gi
+            memory: 1536Mi
         startupProbe:
           httpGet:
             path: /health
@@ -85,7 +85,7 @@ spec:
       - name: robocze
         emptyDir:
           medium: Memory
-          sizeLimit: 512Mi
+          sizeLimit: 768Mi
       - name: tmp
         emptyDir:
           medium: Memory
