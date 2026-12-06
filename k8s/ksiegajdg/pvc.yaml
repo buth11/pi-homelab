@@ -1,0 +1,14 @@
+# Tylko zaszyfrowany plik sejfu (sejf.enc). local-path ma reclaimPolicy Delete: usunięcie PVC usuwa sejf,
+# więc przed każdą zmianą PVC zrób kopię (README.md w tym katalogu).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ksiegajdg-sejf
+  namespace: ksiegajdg
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi

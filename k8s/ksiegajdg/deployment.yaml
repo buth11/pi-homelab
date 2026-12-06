@@ -1,0 +1,92 @@
+# KsięgaJDG w trybie serwerowym. Obraz budowany lokalnie (scripts/wdroz.sh w repozytorium KsięgaJDG) i importowany
+# wprost do containerd na g3-worker3, stąd imagePullPolicy: Never i nodeSelector. Dane: zaszyfrowany sejf na PVC,
+# odszyfrowany tylko do tmpfs (emptyDir Memory) po zalogowaniu; restart poda = sejf zablokowany.
+# Adres aplikacji (KSIEGA_ORIGIN) jest w ConfigMapie ksiegajdg-ustawienia tworzonej ręcznie na klastrze (README.md).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ksiegajdg
+  namespace: ksiegajdg
+  labels:
+    app: ksiegajdg
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ksiegajdg
+  template:
+    metadata:
+      labels:
+        app: ksiegajdg
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: g3-worker3
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 30
+      containers:
+      - name: ksiegajdg
+        image: localhost/ksiegajdg:aktualny
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 8765
+          name: http
+        envFrom:
+        - configMapRef:
+            name: ksiegajdg-ustawienia
+        securityContext:
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+        volumeMounts:
+        - name: sejf
+          mountPath: /dane
+        - name: robocze
+          mountPath: /run/ksiega
+        - name: tmp
+          mountPath: /tmp
+        resources:
+          requests:
+            cpu: 50m
+            memory: 256Mi
+          limits:
+            cpu: 2000m
+            memory: 1Gi
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8765
+          periodSeconds: 5
+          failureThreshold: 24
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8765
+          periodSeconds: 10
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8765
+          periodSeconds: 30
+      volumes:
+      - name: sejf
+        persistentVolumeClaim:
+          claimName: ksiegajdg-sejf
+      - name: robocze
+        emptyDir:
+          medium: Memory
+          sizeLimit: 512Mi
+      - name: tmp
+        emptyDir:
+          medium: Memory
+          sizeLimit: 64Mi
