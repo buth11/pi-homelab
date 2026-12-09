@@ -1,0 +1,101 @@
+# Intel GPU device plugin: advertises g3-worker3's iGPU (N100, Alder Lake-N,
+# PCI 8086:46d1, i915) to the kubelet as the resource `gpu.intel.com/i915`.
+# A pod that requests it gets /dev/dri/card0 + renderD128 *and* permission to
+# open them in its device cgroup.
+#
+# Why: mounting /dev/dri as a hostPath only makes the device files visible.
+# Under cgroup v2 the container's device filter still refuses open()
+# ("Operation not permitted", even as root), so Jellyfin's QSV/VAAPI
+# transcoding failed with FFmpeg exit 187. That broke every file that needs
+# transcoding (e.g. x265 + DDP5.1). The alternative, `privileged: true` on
+# Jellyfin, would hand an LAN-exposed app full control of the host.
+#
+# Vendored from intel/intel-device-plugins-for-kubernetes
+# deployments/gpu_plugin/base/intel-gpu-plugin.yaml @ v0.37.3. Local changes:
+#   - own namespace instead of `default`
+#   - nodeSelector pinned to g3-worker3 (the only node with an Intel GPU;
+#     k3s-burst-worker is amd64 too but a VM without one)
+#   - image pinned by digest
+# Upgrade: diff against the new upstream tag, bump tag + digest together.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: intel-gpu-plugin
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: intel-gpu-plugin
+  namespace: intel-gpu-plugin
+  labels:
+    app: intel-gpu-plugin
+spec:
+  selector:
+    matchLabels:
+      app: intel-gpu-plugin
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app: intel-gpu-plugin
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: intel-gpu-plugin
+        env:
+          - name: NODE_NAME
+            valueFrom:
+              fieldRef:
+                fieldPath: spec.nodeName
+          - name: HOST_IP
+            valueFrom:
+              fieldRef:
+                fieldPath: status.hostIP
+        image: intel/intel-gpu-plugin:0.37.3@sha256:020e26fc01a9f22431af8e51b97506767a32f7e50599057546611d8399a0b28b
+        imagePullPolicy: IfNotPresent
+        args:
+          - -prefix=/host
+        securityContext:
+          seLinuxOptions:
+            type: "container_device_plugin_t"
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        resources:
+          requests:
+            memory: "45Mi"
+            cpu: 40m
+          limits:
+            memory: "115Mi"
+            cpu: 100m
+        volumeMounts:
+        - name: devfs
+          mountPath: /host/dev
+          readOnly: true
+          recursiveReadOnly: IfPossible
+        - name: kubeletsockets
+          mountPath: /var/lib/kubelet/device-plugins
+        - name: cdipath
+          mountPath: /var/run/cdi
+      volumes:
+      - name: devfs
+        hostPath:
+          path: /dev
+          type: Directory
+      - name: kubeletsockets
+        hostPath:
+          path: /var/lib/kubelet/device-plugins
+      - name: cdipath
+        hostPath:
+          path: /var/run/cdi
+          type: DirectoryOrCreate
+      nodeSelector:
+        kubernetes.io/hostname: g3-worker3
