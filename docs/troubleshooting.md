@@ -860,3 +860,45 @@ wg-quick is disabled. A kill-switch test passed. Full postmortem:
 
 **Lesson:** verify the egress IP from inside the workload. "Service active"
 and "handshake OK" prove nothing about where the traffic goes.
+
+## 2026-12-09 -- Jellyfin "critical player error" on every file that needs transcoding
+
+**Symptom:** in the web player, Tulsa King S04E01 (x265 + DDP5.1 Atmos)
+failed at once with "Playback failed due to a critical player error".
+S04E02 (H.264) played fine. The Jellyfin log showed `FFmpeg exited with code
+187` on every transcode attempt. The FFmpeg log said
+`Device creation failed: -542398533` /
+`Failed to set value 'vaapi=va:,...,driver=iHD' for option 'init_hw_device'`.
+
+**Diagnosis:**
+- `vainfo` inside the pod: `Failed to open the given device!`
+- `exec 3</dev/dri/renderD128` inside the pod: **`Operation not
+  permitted`**, as root, with `CAP_DAC_OVERRIDE` in `CapEff`. So it was not
+  file permissions.
+- On the host, the GPU was healthy: i915 bound to `8086:46d1`, and
+  `/dev/dri/card0` and `renderD128` present.
+
+**Root cause:** the Deployment only mounted `/dev/dri` as a `hostPath`.
+That makes the device *files* visible, but under cgroup v2 the container's
+device filter (eBPF) allows only the runtime's default devices. `open()` on
+226:0 / 226:128 is refused for every process in the container. Nothing in
+the repo ever granted the device: no `privileged`, no device plugin. Files
+that direct-play (H.264) never touch the GPU, so this only shows up on files
+that need transcoding. The FFmpeg logs only went back one day, so it is
+unknown whether hardware transcoding ever worked in this cluster.
+
+Also found: `supplementalGroups` listed 109 for `render`, but `render` is
+GID 993 on g3. That was harmless here, because Jellyfin runs as root.
+
+**Fix:** the Intel GPU device plugin (`k8s/intel-gpu-plugin/`, v0.37.3,
+DaemonSet pinned to g3) advertises `gpu.intel.com/i915`. Jellyfin requests
+`gpu.intel.com/i915: 1` instead of mounting `/dev/dri`. That makes the
+kubelet add the device nodes *and* allow them in the device cgroup. The
+Deployment strategy is now `Recreate`: with one GPU slot, a RollingUpdate
+surge pod would wait forever for the GPU the old pod holds. We rejected
+`privileged: true`: it would give a LAN-exposed app full control of g3.
+
+**Lesson:** a `hostPath` mount of a device node is not device access. Test
+it with an actual `open()` from inside the pod (or `vainfo`), not with `ls`.
+Test transcoding with a file that can't direct-play (HEVC/DDP), because
+H.264 playback proves nothing about the GPU.

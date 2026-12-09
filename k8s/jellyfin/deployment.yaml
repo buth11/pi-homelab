@@ -7,6 +7,11 @@ metadata:
     app: jellyfin
 spec:
   replicas: 1
+  # Recreate, not RollingUpdate: the GPU is a device-plugin resource with one
+  # slot, so a surged new pod would wait for it forever while the old pod
+  # holds it. The config PVC is local-path (RWO) too.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: jellyfin
@@ -16,9 +21,12 @@ spec:
         app: jellyfin
     spec:
       securityContext:
+        # 44 = video, 993 = render on g3-worker3 (`getent group render`;
+        # was 109, which no longer matches). Jellyfin runs as root today, so
+        # this only matters if it ever runs as a non-root user.
         supplementalGroups:
         - 44
-        - 109
+        - 993
       containers:
       - name: jellyfin
         # Pinned 2026-11-25: :latest + pull Always silently upgraded 10.x -> 12.4.0
@@ -32,13 +40,17 @@ spec:
         ports:
         - containerPort: 8096
           name: webui
+        resources:
+          limits:
+            # iGPU for QSV/VAAPI transcoding, via k8s/intel-gpu-plugin/.
+            # This (not a hostPath /dev/dri mount) is what makes the device
+            # openable inside the container. See that file for why.
+            gpu.intel.com/i915: "1"
         volumeMounts:
         - name: config
           mountPath: /config
         - name: media
           mountPath: /media
-        - name: dri
-          mountPath: /dev/dri
       volumes:
       - name: config
         persistentVolumeClaim:
@@ -46,9 +58,5 @@ spec:
       - name: media
         persistentVolumeClaim:
           claimName: jellyfin-media-v2
-      - name: dri
-        hostPath:
-          path: /dev/dri
-          type: Directory
       nodeSelector:
         kubernetes.io/hostname: g3-worker3

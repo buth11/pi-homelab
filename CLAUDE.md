@@ -97,7 +97,7 @@ this file is the fast-lookup summary, not the source of truth for detail.
 - **Pi-hole**: namespace pihole, DNS ad-blocking
 - **qBittorrent**: namespace qbittorrent, all traffic (incl. the Firefox sidecar) through ProtonVPN via Gluetun with a kill switch
 - **Firefox**: namespace qbittorrent, noVNC browser
-- **Jellyfin**: namespace jellyfin, media server, Intel QSV hardware acceleration
+- **Jellyfin**: namespace jellyfin, media server, Intel QSV hardware acceleration. The iGPU is granted via the Intel GPU device plugin (`k8s/intel-gpu-plugin/`, resource `gpu.intel.com/i915`), **not** a hostPath `/dev/dri` mount: that one is refused by the cgroup v2 device filter (see docs/troubleshooting.md 2026-12-09)
 - **Vaultwarden**: namespace vaultwarden, self-hosted password manager, Traefik Ingress at vault.home.local + vault.analitykbiznesowy.pl (real Let's Encrypt cert via Hostido AutoSSL, split-DNS only via Pi-hole + Tailscale — see setup/07-vaultwarden-tls-hostido.md)
 - **Linkding**: namespace linkding, self-hosted bookmark manager synced across browsers via the official browser extension, Traefik Ingress at links.home.local + links.analitykbiznesowy.pl (same split-DNS pattern as Vaultwarden; currently mkcert, real cert pending — see setup/08-linkding-bookmarks.md)
 - **arr-stack** (Prowlarr/Sonarr/Radarr + FlareSolverr): namespace arr, on g3-worker3, GitOps-managed via ArgoCD. Indexers are added in **Prowlarr only** (Full Sync pushes them to Sonarr/Radarr; never edit the "(Prowlarr)" entries there). FlareSolverr is ClusterIP-only, NetworkPolicy allows just Prowlarr, used only by indexers tagged `flaresolverr` (Cloudflare-protected sites, e.g. EZTV)
