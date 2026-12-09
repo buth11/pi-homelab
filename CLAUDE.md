@@ -100,7 +100,7 @@ this file is the fast-lookup summary, not the source of truth for detail.
 - **Jellyfin**: namespace jellyfin, media server, Intel QSV hardware acceleration
 - **Vaultwarden**: namespace vaultwarden, self-hosted password manager, Traefik Ingress at vault.home.local + vault.analitykbiznesowy.pl (real Let's Encrypt cert via Hostido AutoSSL, split-DNS only via Pi-hole + Tailscale — see setup/07-vaultwarden-tls-hostido.md)
 - **Linkding**: namespace linkding, self-hosted bookmark manager synced across browsers via the official browser extension, Traefik Ingress at links.home.local + links.analitykbiznesowy.pl (same split-DNS pattern as Vaultwarden; currently mkcert, real cert pending — see setup/08-linkding-bookmarks.md)
-- **arr-stack** (Prowlarr/Sonarr/Radarr): namespace arr, on g3-worker3, GitOps-managed via ArgoCD
+- **arr-stack** (Prowlarr/Sonarr/Radarr + FlareSolverr): namespace arr, on g3-worker3, GitOps-managed via ArgoCD. Indexers are added in **Prowlarr only** (Full Sync pushes them to Sonarr/Radarr; never edit the "(Prowlarr)" entries there). FlareSolverr is ClusterIP-only, NetworkPolicy allows just Prowlarr, used only by indexers tagged `flaresolverr` (Cloudflare-protected sites, e.g. EZTV)
 - **Homelab Dashboard**: namespace dashboard, cluster control/WoL UI — authentication at the nginx frontend (`dashboard-auth` Secret, see k8s/dashboard/auth-secret.yaml); backend pinned to pi4-master (hostNetwork). Disks tab = SMART wear report with SQLite history on the `smart-data` local-path PVC, backed up to MinIO bucket `smart-report` (see smart-report/README.md)
 - **File Browser**: namespace filebrowser, NAS file browser
 - **MinIO**: namespace minio, S3-compatible storage (also serves as the Terraform state backend)
