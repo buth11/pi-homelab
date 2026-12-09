@@ -1,0 +1,87 @@
+# FlareSolverr: solves Cloudflare challenges for Prowlarr indexers that
+# need it (e.g. EZTV: every mirror serves /search/ behind a Cloudflare
+# challenge, 403 without it). Prowlarr uses it only for indexers tagged
+# `flaresolverr` (Settings -> Indexers -> Indexer Proxies); every other
+# indexer still connects directly.
+#
+# Exposure: ClusterIP only, and the NetworkPolicy below admits only the
+# Prowlarr pod. FlareSolverr has no authentication and drives a real
+# browser to any URL it is given, so it must not be reachable from the LAN
+# or the tailnet.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flaresolverr
+  namespace: arr
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: flaresolverr } }
+  template:
+    metadata: { labels: { app: flaresolverr } }
+    spec:
+      # Same node as Prowlarr; Chromium is heavy, and g3 (N100, 16GB) has
+      # the headroom the Pis don't.
+      nodeSelector:
+        kubernetes.io/hostname: g3-worker3
+      automountServiceAccountToken: false
+      securityContext:
+        # The image's USER is the name "flaresolverr" (uid 1000); runAsNonRoot
+        # can't verify a non-numeric USER, so the uid is set explicitly.
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+      - name: flaresolverr
+        image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
+        env:
+        - { name: LOG_LEVEL, value: "info" }
+        - { name: TZ, value: "Europe/Warsaw" }
+        ports: [{ containerPort: 8191, name: http }]
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities: { drop: ["ALL"] }
+        resources:
+          requests: { cpu: 50m, memory: 256Mi }
+          # Chromium spikes while solving a challenge; 1Gi leaves room for
+          # that without letting a runaway browser starve g3's media pods.
+          limits: { memory: 1Gi }
+        readinessProbe:
+          httpGet: { path: /health, port: http }
+          initialDelaySeconds: 10
+          periodSeconds: 30
+        livenessProbe:
+          httpGet: { path: /health, port: http }
+          initialDelaySeconds: 30
+          periodSeconds: 60
+          timeoutSeconds: 10
+        volumeMounts:
+        # Chromium needs more shared memory than the container default
+        # (64Mi), or tabs crash mid-challenge. Counts against the limit.
+        - { name: dshm, mountPath: /dev/shm }
+      volumes:
+      - name: dshm
+        emptyDir: { medium: Memory, sizeLimit: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: flaresolverr
+  namespace: arr
+spec:
+  type: ClusterIP
+  selector: { app: flaresolverr }
+  ports: [{ port: 8191, targetPort: http, name: http }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: flaresolverr-from-prowlarr
+  namespace: arr
+spec:
+  podSelector: { matchLabels: { app: flaresolverr } }
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - podSelector: { matchLabels: { app: prowlarr } }
+    ports: [{ port: 8191, protocol: TCP }]
