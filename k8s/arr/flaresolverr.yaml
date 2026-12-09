@@ -42,10 +42,13 @@ spec:
           allowPrivilegeEscalation: false
           capabilities: { drop: ["ALL"] }
         resources:
-          requests: { cpu: 50m, memory: 256Mi }
-          # Chromium spikes while solving a challenge; 1Gi leaves room for
-          # that without letting a runaway browser starve g3's media pods.
-          limits: { memory: 1Gi }
+          requests: { cpu: 50m, memory: 512Mi }
+          # Each concurrent challenge runs its own Chromium. 1Gi was
+          # OOMKilled on 2026-12-09 with just two at once (a Prowlarr
+          # indexer test plus a manual check, 1337x). 2Gi fits a few at once
+          # and still keeps a runaway browser from starving g3's media pods
+          # (g3: 16GB, ~6.7GB used at the time).
+          limits: { memory: 2Gi }
         readinessProbe:
           httpGet: { path: /health, port: http }
           initialDelaySeconds: 10
