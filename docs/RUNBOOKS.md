@@ -414,7 +414,7 @@ kubectl create job --from=cronjob/k3s-db-backup k3s-db-backup-manual -n k3s-back
 # fetch the newest copy from MinIO (the TrueNAS copy is the same file)
 kubectl exec -n minio deploy/minio -- sh -c 'mc alias set r http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null; mc ls r/k3s-backup/pi4-master/'
 kubectl exec -n minio deploy/minio -- sh -c 'mc alias set r http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null; mc cat r/k3s-backup/pi4-master/<file>' > k3s.tar.gz.age
-age -d -i <path-to-age.key> -o k3s.tar.gz k3s.tar.gz.age && tar -xzf k3s.tar.gz
+age -d -i ~/.config/homelab-backup/age.key -o k3s.tar.gz k3s.tar.gz.age && tar -xzf k3s.tar.gz
 python3 -c "import sqlite3; c=sqlite3.connect('state.db'); print(c.execute('PRAGMA integrity_check').fetchone(), c.execute('select count(*) from kine').fetchone())"
 cat meta.json; test -s token && echo "token present"
 ```
@@ -445,12 +445,11 @@ The previous key `age1qpz74…456l5` was lost. Any backup encrypted to it cannot
 
 | Copy | Location | Role |
 |---|---|---|
-| Primary | Windows host, `%USERPROFILE%\.config\homelab-backup\age.key` (access limited to the user with `icacls`) | everyday use |
-| Offline 1 | USB stick, `homelab-backup\age.key` | disaster copy |
+| Primary | admin workstation ([WORKSTATION.md](WORKSTATION.md)), `~/.config/homelab-backup/age.key`, file `600`, folder `700` | everyday use |
+| Offline 1 | USB stick, `homelab-backup/age.key` | disaster copy |
 | Offline 2 | paper (secret line + public key + date), kept apart from the USB stick | disaster copy |
-| Working | devcontainer `~/.config/homelab-backup/age.key`, copied in with `docker cp` | convenience only, **not a backup** of the key |
 
-**Never keep the only copy** in MinIO or TrueNAS (next to the encrypted data), in Vaultwarden (needed to restore it), or in the devcontainer (disposable).
+**Never keep the only copy** in MinIO or TrueNAS (next to the encrypted data), in Vaultwarden (needed to restore it), or only on the workstation (one disk). `~/.config` is outside the Syncthing folder on purpose: the key must not spread to other devices by itself.
 
 **Format:** a text file. The secret is one 74-character line starting with `AGE-SECRET-KEY-1`, after two optional `#` comment lines (`created`, `public key`).
 
@@ -459,16 +458,16 @@ The previous key `age1qpz74…456l5` was lost. Any backup encrypted to it cannot
 age-keygen -y <path-to-copy>      # must print the public key above
 ```
 
-**Put the key into the devcontainer for a drill** (PowerShell on the host, then in the container):
+**Before a drill**, check that the workstation copy is still private and still the right key:
 ```
-docker cp $env:USERPROFILE\.config\homelab-backup\age.key <container-id>:/home/vscode/.config/homelab-backup/age.key
-sudo chown vscode: ~/.config/homelab-backup/age.key && chmod 600 ~/.config/homelab-backup/age.key
+stat -c '%a %n' ~/.config/homelab-backup ~/.config/homelab-backup/age.key   # 700 and 600
+age-keygen -y ~/.config/homelab-backup/age.key                               # the public key above
 ```
 
-**Rotate the key** (it was lost, or may have leaked):
-1. On the host: `age-keygen -o $env:USERPROFILE\.config\homelab-backup\age.key` (install with `winget install --id FiloSottile.age`). Note the printed public key.
-2. Round trip: `"test" | age -a -r <new-public-key> | age -d -i <key-file>` must print `test`. Use `-a`, because PowerShell 5.1 corrupts binary data in pipes.
-3. Make both offline copies and check each with `age-keygen -y`. **Do not continue without them.**
+**Rotate the key** (it was lost, or may have leaked). `age` and `age-keygen` are in `~/.local/bin` ([WORKSTATION.md](WORKSTATION.md#tools)):
+1. Create the new key next to the old one, never over it: `(umask 077; age-keygen -o ~/.config/homelab-backup/age.key.new)`. Note the printed public key.
+2. Round trip: `echo test | age -r <new-public-key> | age -d -i ~/.config/homelab-backup/age.key.new` must print `test`.
+3. Make both offline copies and check each with `age-keygen -y`. **Do not continue without them.** Then make the new key the primary copy, keeping the old one if it still exists: `cd ~/.config/homelab-backup && { [ -e age.key ] && mv age.key age.key.old-$(date +%F); mv age.key.new age.key; }`.
 4. Replace `AGE_RECIPIENT` in both manifests. `git diff` and `kubectl diff` must show only those two lines. Then `kubectl apply -f k8s/vaultwarden/backup/vaultwarden-backup.yaml -f k8s/k3s-backup/cronjob.yaml`.
 5. **Read the live value back before running any Job.** A Job copies the CronJob template when it is created, so a Job created before the `apply` still uses the old key:
    ```
@@ -476,7 +475,7 @@ sudo chown vscode: ~/.config/homelab-backup/age.key && chmod 600 ~/.config/homel
    kubectl get cronjob -n k3s-backup k3s-db-backup -o jsonpath='{.spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name=="AGE_RECIPIENT")].value}{"\n"}'
    ```
 6. Run both backups now (`kubectl create job --from=cronjob/…`), then run the restore drill for both ([Vaultwarden](#vaultwarden-backup), [k3s](#k3s-datastore-backup)).
-7. If the old key leaked rather than was lost, delete the old encrypted objects in MinIO and TrueNAS once the new backups have passed the drill.
+7. If the old key leaked rather than was lost, delete the old encrypted objects in MinIO and TrueNAS once the new backups have passed the drill. Then delete `age.key.old-*` too: once nothing is encrypted to it, it only adds risk.
 8. Update the public key and date in this section.
 
 ## Pi-hole DNS unreachable or wrong answers
