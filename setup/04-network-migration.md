@@ -60,21 +60,19 @@ Do not attempt to edit state.db or patch IP references manually.
 
 ## Update kubeconfig on workstation
 
-### Linux/Fedora
 ```bash
-scp buth11@192.168.50.10:~/k3s.yaml ~/.kube/config
-sed -i 's/127.0.0.1/192.168.50.10/g' ~/.kube/config
+ssh pi4-master "sudo cat /etc/rancher/k3s/k3s.yaml" > ~/.kube/config.new
+sed -i 's#https://127.0.0.1:6443#https://192.168.50.10:6443#' ~/.kube/config.new
+chmod 600 ~/.kube/config.new && mv ~/.kube/config.new ~/.kube/config
 ```
 
-### Windows
-```powershell
-ssh buth11@192.168.50.10 "sudo cat /etc/rancher/k3s/k3s.yaml" > "$HOME\.kube\config"
-(Get-Content "$HOME\.kube\config") -replace '127.0.0.1', '192.168.50.10' | Set-Content "$HOME\.kube\config"
-```
+The current workstation setup is in [docs/WORKSTATION.md](../docs/WORKSTATION.md).
+The Windows (PowerShell) version of this step is archived in
+[docs/archive/windows-devcontainer/](../docs/archive/windows-devcontainer/).
 
 ## Verify
 
-```powershell
+```bash
 kubectl get nodes
 # NAME          STATUS   ROLES           AGE   VERSION
 # pi3-worker1   Ready    <none>          39s   v1.35.5+k3s1

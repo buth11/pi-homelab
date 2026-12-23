@@ -42,6 +42,8 @@ this file is the fast-lookup summary, not the source of truth for detail.
 | [docs/postmortems/](docs/postmortems/) | Formal per-incident postmortems (template included) |
 | [docs/usefull_commands.md](docs/usefull_commands.md) | Extended command reference |
 | [setup/](setup/) | Numbered "how this was built" walkthroughs, one per major deployment |
+| [docs/WORKSTATION.md](docs/WORKSTATION.md) | Admin workstation (Linux): tools, SSH aliases/users, kubeconfig, Syncthing permissions, age key location, Tailscale |
+| [docs/archive/](docs/archive/) | Frozen, unmaintained copies of superseded docs (Windows host + devcontainer era, until 2026-12-06) |
 
 ## Standards & Conventions
 
@@ -142,7 +144,13 @@ Quick reference — full detail in [docs/KUBERNETES.md](docs/KUBERNETES.md#stora
 ## Repository
 
 - github.com/buth11/pi-homelab
-- Devcontainer: .devcontainer/devcontainer.json
+- Admin workstation: native Linux (Fedora) since 2026-12-06, set up per
+  [docs/WORKSTATION.md](docs/WORKSTATION.md). Tools are in `~/.local/bin`,
+  Ansible in a venv. SSH users differ per host: `truenas` = truenas_admin,
+  `proxmox` = root via pi4-master.
+- Devcontainer: .devcontainer/devcontainer.json. Kept, but no longer the
+  primary environment. Old Windows/devcontainer docs:
+  [docs/archive/windows-devcontainer/](docs/archive/windows-devcontainer/)
 
 ## Key Commands
 

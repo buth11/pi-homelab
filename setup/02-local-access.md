@@ -51,23 +51,17 @@ assuming kubectl runs on the same machine as k3s server.
 Replacing `127.0.0.1` with the master's LAN IP allows kubectl to reach
 the API server from any machine on the same network.
 
-## Devcontainer
+## Today: the admin workstation
 
-Repository includes a devcontainer configuration at `.devcontainer/devcontainer.json`
-that provides a pre-configured development environment with:
+The steps above are how access was first set up, on the old
+`192.168.1.x` network. The cluster has since moved to `192.168.50.x`
+(see [04-network-migration.md](04-network-migration.md)), and since
+2026-12-06 it is administered from a native Linux workstation. Tools,
+SSH aliases, kubeconfig and permissions for that setup are in
+[docs/WORKSTATION.md](../docs/WORKSTATION.md).
 
-- `kubectl` — Kubernetes CLI
-- `helm` — Kubernetes package manager  
-- `ansible` — node automation
-- `gh` — GitHub CLI
-- VS Code extensions for Kubernetes, YAML, Docker
-
-The devcontainer mounts `~/.kube` from the host so kubeconfig is
-automatically available inside the container.
-
-### Usage
-
-1. Install VS Code with Dev Containers extension
-2. Open repo in VS Code
-3. Click "Reopen in Container" when prompted
-4. All tools are immediately available
+Before that, the cluster was run from a Windows host through the VS Code
+devcontainer (`.devcontainer/devcontainer.json`). That config is still in
+the repo, but it is no longer the primary environment. The old
+instructions are archived in
+[docs/archive/windows-devcontainer/](../docs/archive/windows-devcontainer/).
