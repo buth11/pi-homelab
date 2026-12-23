@@ -1,0 +1,10 @@
+---
+watcher_user: buth11
+# Public repo, read-only https: no credentials on pi4-master. The watcher
+# runs whatever is on main, so only merged changes reach the nodes.
+watcher_repo_url: "https://github.com/buth11/pi-homelab.git"
+watcher_repo_dir: /opt/pi-homelab
+watcher_repo_branch: main
+# Set only on the command line, never in the repo (ntfy topics act as
+# passwords):  -e watcher_ntfy_url=https://ntfy.sh/<topic>
+# watcher_ntfy_url: ""

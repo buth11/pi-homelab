@@ -902,3 +902,63 @@ surge pod would wait forever for the GPU the old pod holds. We rejected
 it with an actual `open()` from inside the pod (or `vainfo`), not with `ls`.
 Test transcoding with a file that can't direct-play (HEVC/DDP), because
 H.264 playback proves nothing about the GPU.
+
+## 2026-12-21 -- Syncthing down for 37 h: the `nls_utf8` drift came back, and the watcher that should fix it never could
+
+**Symptom:** `KubePodNotReady` for `syncthing/syncthing-*` from 2026-12-21
+22:57 CET; noticed when the 12 h repeat reached ntfy on 2026-12-23. The pod
+on `k3s-burst-worker` was `Unknown`, with `FailedMount` every ~2 min:
+`mount error(79): Can not access a needed shared library` for
+`//192.168.50.21/syncthing`. Syncthing (which also syncs this repo between
+machines) was down the whole time.
+
+**Diagnosis:**
+- `dmesg` on the node: `CIFS: VFS: CIFS mount error: iocharset utf8 not
+  found`. `cifs` itself was loaded, `nls_utf8` did not exist for the
+  running kernel.
+- Proxmox was rebooted on 2026-12-21 22:37 onto `7.0.14-35-pve`; the VM came
+  back on kernel `6.8.0-155-generic`, which unattended-upgrades had installed
+  on 2026-12-09. `linux-modules-extra-6.8.0-147-generic` (the previous
+  kernel) was installed, `linux-modules-extra-6.8.0-155-generic` was not.
+- The VM tracks `linux-virtual` / `linux-image-virtual`, which does not
+  depend on `linux-modules-extra-*` (`linux-image-generic` does, so
+  `g3-worker3` is not affected). Every kernel upgrade lands a kernel without
+  `nls_utf8`. This is the third time: 2026-09-09
+  ([postmortem](postmortems/2026-09-09-k3s-burst-worker-cifs-mount-failure.md)),
+  the 2026-10-29 power cut, and now.
+- `ansible-node-watcher` on `pi4-master` *did* see the kubelet start (22:41)
+  and tried to run the `kernel-modules` role, but failed in the same two
+  ways as on 2026-10-29: `cd: /mnt/truenas-syncthing/Pi-Homelab/ansible: No
+  such file or directory` (nothing is mounted there any more, there is no
+  fstab entry) and `mkdir: cannot create directory '/run/ansible-node-watcher':
+  Permission denied`. Both only in the journal.
+
+**Fix (immediate):** `ansible-playbook site.yml --limit k3s-burst-worker`
+from the workstation. The role installed
+`linux-modules-extra-6.8.0-155-generic` and loaded `nls_utf8`, no reboot
+needed; the kubelet's next mount retry succeeded and the pod went `Running`
+on its own.
+
+**Fix (so it does not come back):**
+- `kernel-modules` role now installs `linux-modules-extra` for **every
+  installed** Ubuntu kernel that lacks `nls_utf8`, not just the running one.
+  A kernel installed by unattended-upgrades is fixed by the next watcher or
+  manual run, before it is ever booted. It also finds `.ko.xz` modules now
+  (the old checks only knew `.ko.zst`/`.ko`, so on the Pis the role never
+  loaded `nls_utf8`; harmless there, since the Pi kernels autoload it).
+- `node-boot-watcher` runs the playbook from a local clone of `main` at
+  `/opt/pi-homelab` on `pi4-master` (public repo, read-only https), pulled
+  before every run; the state dir is a systemd `RuntimeDirectory=`; and a
+  failed run is pushed to ntfy (topic URL only in
+  `/etc/ansible-node-watcher.env` on `pi4-master`, set with
+  `-e watcher_ntfy_url=...`, never committed).
+
+Rejected: switching the VM to `linux-image-extra-virtual` (pulls
+`linux-image-generic` and with it ~857 MB of `linux-firmware` and
+microcode, useless in a VM, plus a ~300 MB firmware churn on every update).
+
+**Lesson:** a self-healing mechanism that has never been seen to succeed
+after the event it exists for is not one. The watcher's failure mode was
+written down on 2026-10-29 as a P1 action item and then bit again on the
+exact path it guards. Failures of automation must reach a phone, not just
+a journal.

@@ -191,15 +191,21 @@ Priority: **P0** = until done, the next power cut repeats this incident;
       Write the procedure into `docs/RUNBOOKS.md` and repeat it periodically.
 
 ### P1: remove the hidden dependencies
-- [ ] **`node-boot-watcher`:** run the playbook from a local git checkout on
+- [x] **`node-boot-watcher`:** run the playbook from a local git checkout on
       `pi4-master` instead of the TrueNAS mount; replace the `/run` state dir
       with `RuntimeDirectory=ansible-node-watcher` in the unit; make a failed
       run visible (node-exporter textfile metric + alert, or an ntfy push).
-- [ ] **Stop the `nls_utf8` recurrence at the source:** make sure kernel
+      *Done 2026-12-23 after it failed again on 2026-12-21: clone of `main`
+      at `/opt/pi-homelab`, ntfy push on failure (see
+      [troubleshooting](../troubleshooting.md#2026-12-21----syncthing-down-for-37-h-the-nls_utf8-drift-came-back-and-the-watcher-that-should-fix-it-never-could)).*
+- [x] **Stop the `nls_utf8` recurrence at the source:** make sure kernel
       upgrades on Ubuntu nodes pull in `linux-modules-extra` (check which
       kernel metapackage the burst worker tracks), or have the
       `kernel-modules` role install it for every installed kernel, not just
       the running one.
+      *Done 2026-12-23: the burst worker tracks `linux-image-virtual` (no
+      `linux-modules-extra` dependency); the role now covers every installed
+      kernel. The metapackage switch was rejected (~857 MB of firmware).*
 - [ ] **TrueNAS mount on `pi4-master` must retry:** systemd automount
       (`x-systemd.automount`) or a mount unit with restart, so a late TrueNAS
       does not leave it unmounted all day.

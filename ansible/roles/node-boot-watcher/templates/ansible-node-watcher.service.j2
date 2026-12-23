@@ -1,0 +1,23 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Run Ansible against a node when its kubelet starts (catches kernel/module drift after reboot)
+After=network-online.target k3s.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ watcher_user }}
+Environment=REPO_DIR={{ watcher_repo_dir }}
+Environment=REPO_BRANCH={{ watcher_repo_branch }}
+# NTFY_URL=... for failure pushes. Optional ("-"), root-only, never committed.
+EnvironmentFile=-/etc/ansible-node-watcher.env
+# /run/ansible-node-watcher owned by User=; kept across the frequent restarts
+# (the kubectl watch stream ends about hourly) so the debounce state survives.
+RuntimeDirectory=ansible-node-watcher
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/local/bin/ansible-on-node-ready.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
