@@ -993,8 +993,9 @@ readable title and text. Market alerts (`ntfy-market`) were fine.
 `receivers[1]...url` + `?template=alertmanager`, same chart `88.1.3`.
 Before applying: `--dry-run=server` gave the same 104 objects as revision
 9 with exactly one differing (the Alertmanager config Secret), and within
-it exactly one field (that URL's query). Reloaded at 17:00:23; a synthetic
-`NtfyTemplateTest2` alert posted through the API arrived formatted. §10.3
+it exactly one field (that URL's query). Reloaded at 17:00:23 (checked in
+the pod's `config_out`), then a synthetic `NtfyTemplateTest2` alert was
+posted through the API (17:02:34) to check the formatting on the phone. §10.3
 now rebuilds the query instead of copying the live one, redacts only the
 topic, and checks that both ntfy URLs carry the template.
 
