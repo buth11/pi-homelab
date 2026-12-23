@@ -1,0 +1,27 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ksiegajdg-kopia
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: ksiegajdg-kopia
+      rules:
+        - alert: KsiegaJDGKopiaNieudana
+          expr: max(kube_job_status_failed{namespace="ksiegajdg",job_name=~"ksiegajdg-kopia-.*"}) > 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: Nocna kopia sejfu KsięgaJDG nie powiodła się
+            description: Bez kopii awaria dysku g3-worker3 oznacza utratę danych firmy. Sprawdź logi ostatniego joba.
+        - alert: KsiegaJDGKopiaStara
+          expr: time() - max(kube_cronjob_status_last_successful_time{namespace="ksiegajdg",cronjob="ksiegajdg-kopia"}) > 26 * 3600
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: Brak udanej kopii sejfu KsięgaJDG od ponad 26 godzin
+            description: Nocny job się nie wykonał. Sprawdź logi ostatniego joba.

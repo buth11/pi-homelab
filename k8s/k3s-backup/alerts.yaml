@@ -1,0 +1,41 @@
+# Alerts for the k3s datastore backup. kube-state-metrics provides the
+# job/cronjob metrics. Runs every 6 h, so 26 h without success means at
+# least four missed runs (g3/MinIO being off does not fail a run).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: k3s-db-backup
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: k3s-db-backup
+      rules:
+        - alert: K3sDatastoreBackupStale
+          expr: time() - max(kube_cronjob_status_last_successful_time{namespace="k3s-backup",cronjob="k3s-db-backup"}) > 26 * 3600
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: No successful k3s datastore backup in over 26 hours
+            description: The cluster state (SQLite on pi4-master's SD card) has no fresh off-node copy. An SD failure now loses the cluster state. Check the last job logs.
+            runbook_url: https://github.com/buth11/pi-homelab/blob/main/docs/RUNBOOKS.md#k3s-datastore-backup
+        - alert: K3sDatastoreBackupFailed
+          expr: max(kube_job_status_failed{namespace="k3s-backup",job_name=~"k3s-db-backup-.*"}) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: A k3s datastore backup run failed
+            description: One run failed after its retries; the next run is within 6 h. Becomes critical as K3sDatastoreBackupStale if it keeps failing.
+            runbook_url: https://github.com/buth11/pi-homelab/blob/main/docs/RUNBOOKS.md#k3s-datastore-backup
+        - alert: K3sDatastoreBackupNeverRan
+          expr: absent(kube_cronjob_status_last_successful_time{namespace="k3s-backup",cronjob="k3s-db-backup"})
+          for: 26h
+          labels:
+            severity: warning
+          annotations:
+            summary: k3s datastore backup has never succeeded
+            description: The CronJob has no successful run recorded.
+            runbook_url: https://github.com/buth11/pi-homelab/blob/main/docs/RUNBOOKS.md#k3s-datastore-backup

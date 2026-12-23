@@ -1,0 +1,134 @@
+# Script for the k3s-db-backup CronJob (cronjob.yaml). Single source of truth.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: k3s-db-backup-script
+  namespace: k3s-backup
+data:
+  backup.py: |
+    """Encrypted backup of the k3s datastore on pi4-master.
+
+    The single k3s server keeps all cluster state in SQLite
+    (/var/lib/rancher/k3s/server/db/state.db) on an SD card, with Secrets
+    stored UNENCRYPTED (k3s secrets-encryption is off). This job:
+
+    1. takes a consistent online snapshot with SQLite's backup API (no k3s
+       downtime) and runs PRAGMA integrity_check on it;
+    2. packs it with the server token (needed to restore: the cluster CA
+       certificates in the datastore are encrypted with it) into a tar.gz;
+    3. encrypts it with an age PUBLIC key (same recipient as the Vaultwarden
+       backups; the private key never enters the cluster);
+    4. writes it to TrueNAS (SMB PVC, required) and MinIO (best effort,
+       since MinIO lives on g3, which is off at times);
+    5. prunes copies older than RETENTION_DAYS in both places.
+
+    Everything temporary is in /work (tmpfs), so a backup does not add wear
+    to the SD card it is protecting. Restore: docs/RUNBOOKS.md#k3s-datastore-backup
+    """
+
+    import datetime
+    import io
+    import json
+    import os
+    import pathlib
+    import sqlite3
+    import tarfile
+    import time
+
+    import boto3
+    import pyrage
+    from pyrage import x25519
+
+    DB = pathlib.Path(os.environ.get("DB_PATH", "/k3s/db/state.db"))
+    TOKEN = pathlib.Path(os.environ.get("TOKEN_PATH", "/k3s/token"))
+    WORK = pathlib.Path(os.environ.get("WORK_DIR", "/work"))
+    BACKUP_DIR = pathlib.Path(os.environ.get("BACKUP_DIR", "/backup"))
+    ENDPOINT = os.environ.get("S3_ENDPOINT", "")
+    BUCKET = os.environ.get("S3_BUCKET", "k3s-backup")
+    PREFIX = os.environ.get("S3_PREFIX", "pi4-master/")
+    RETENTION_DAYS = int(os.environ.get("RETENTION_DAYS", "7"))
+    RECIPIENT = x25519.Recipient.from_str(os.environ["AGE_RECIPIENT"])
+
+
+    def snapshot(dst: pathlib.Path) -> dict:
+        src = sqlite3.connect(str(DB), timeout=60)
+        out = sqlite3.connect(str(dst))
+        try:
+            src.backup(out)  # consistent copy while k3s keeps writing
+        finally:
+            src.close()
+        check = out.execute("PRAGMA integrity_check").fetchone()[0]
+        rows = out.execute("SELECT count(*) FROM kine").fetchone()[0]
+        out.close()
+        if check != "ok":
+            raise SystemExit(f"snapshot failed integrity_check: {check}")
+        return {"integrity_check": check, "kine_rows": rows, "db_bytes": dst.stat().st_size}
+
+
+    def build(stamp: str) -> tuple[bytes, dict]:
+        snap = WORK / "state.db"
+        meta = snapshot(snap)
+        meta.update(created=stamp, source_node=os.environ.get("NODE_NAME", "?"),
+                    files=["state.db", "token"],
+                    restore="docs/RUNBOOKS.md#k3s-datastore-backup")
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+            tar.add(snap, arcname="state.db")
+            tar.add(TOKEN, arcname="token")
+            m = json.dumps(meta, indent=2).encode()
+            info = tarfile.TarInfo("meta.json")
+            info.size, info.mtime = len(m), int(time.time())
+            tar.addfile(info, io.BytesIO(m))
+        snap.unlink()
+        return pyrage.encrypt(buf.getvalue(), [RECIPIENT]), meta
+
+
+    def write_truenas(name: str, blob: bytes) -> int:
+        tmp = BACKUP_DIR / (name + ".partial")
+        tmp.write_bytes(blob)
+        tmp.rename(BACKUP_DIR / name)
+        if (BACKUP_DIR / name).stat().st_size != len(blob):
+            raise SystemExit("TrueNAS copy has the wrong size")
+        cutoff = time.time() - RETENTION_DAYS * 86400
+        removed = 0
+        for p in BACKUP_DIR.glob("k3s-db-*.tar.gz.age"):
+            if p.stat().st_mtime < cutoff:
+                p.unlink()
+                removed += 1
+        return removed
+
+
+    def write_minio(name: str, blob: bytes) -> int:
+        s3 = boto3.client("s3", endpoint_url=ENDPOINT, region_name="us-east-1",
+                          aws_access_key_id=os.environ["ACCESS_KEY"],
+                          aws_secret_access_key=os.environ["SECRET_KEY"])
+        key = PREFIX + name
+        s3.put_object(Bucket=BUCKET, Key=key, Body=blob)
+        if s3.head_object(Bucket=BUCKET, Key=key)["ContentLength"] != len(blob):
+            raise RuntimeError("MinIO copy has the wrong size")
+        cutoff = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=RETENTION_DAYS)
+        removed = 0
+        for obj in s3.list_objects_v2(Bucket=BUCKET, Prefix=PREFIX).get("Contents", []):
+            if obj["LastModified"] < cutoff:
+                s3.delete_object(Bucket=BUCKET, Key=obj["Key"])
+                removed += 1
+        return removed
+
+
+    def main():
+        stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        blob, meta = build(stamp)
+        name = f"k3s-db-{stamp}.tar.gz.age"
+        print(f"snapshot ok: {meta['kine_rows']} kine rows, {meta['db_bytes']} B db, "
+              f"{len(blob)} B encrypted", flush=True)
+        removed = write_truenas(name, blob)  # required: failure fails the job
+        print(f"TrueNAS: wrote {name}, pruned {removed}", flush=True)
+        try:
+            removed = write_minio(name, blob)
+            print(f"MinIO: wrote {PREFIX}{name}, pruned {removed}", flush=True)
+        except Exception as exc:  # MinIO is on g3, which may be off
+            print(f"MinIO: SKIPPED ({type(exc).__name__}: {exc}); TrueNAS copy is enough", flush=True)
+
+
+    if __name__ == "__main__":
+        main()

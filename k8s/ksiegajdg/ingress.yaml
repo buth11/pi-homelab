@@ -1,0 +1,20 @@
+# Dostęp tylko z tailnetu: operator Tailscale tworzy proxy "ksiega" z certyfikatem HTTPS dla ksiega.<tailnet>.ts.net.
+# Bez Ingressu Traefik: aplikacja nie jest dostępna z LAN ani z internetu.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ksiegajdg
+  namespace: ksiegajdg
+  annotations:
+    # ACL tailnetu nie dopuszcza domyślnego tag:k8s (błąd 400 operatora); ten sam tag co homelab-connector
+    tailscale.com/tags: "tag:k8s-operator"
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: ksiegajdg
+      port:
+        number: 80
+  tls:
+  - hosts:
+    - ksiega

@@ -1,0 +1,77 @@
+# Nocna kopia pliku sejfu na TrueNAS: `ksiega sejf-kopia` z tego samego obrazu co aplikacja. Kopiuje zaszyfrowane bajty
+# (bez hasła), sprawdza nagłówek i sumę SHA-256, trzyma 30 dni + najnowszą kopię z miesiąca przez 24 miesiące.
+# Znacznik /dane/ostatnia_kopia.json czyta aplikacja i ostrzega, gdy kopia jest starsza niż 36 h.
+# PVC sejfu jest RWO (local-path), więc pod musi działać na tym samym węźle co aplikacja.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ksiegajdg-kopia
+  namespace: ksiegajdg
+spec:
+  schedule: "15 2 * * *"
+  timeZone: Europe/Warsaw
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels:
+            app: ksiegajdg-kopia
+        spec:
+          restartPolicy: Never
+          nodeSelector:
+            kubernetes.io/hostname: g3-worker3
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+          - name: kopia
+            image: localhost/ksiegajdg:aktualny
+            imagePullPolicy: Never
+            command: ["ksiega", "sejf-kopia", "--plik", "/dane/sejf.enc", "--cel", "/kopie",
+                      "--znacznik", "/dane/ostatnia_kopia.json"]
+            securityContext:
+              readOnlyRootFilesystem: true
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
+            resources:
+              requests:
+                cpu: 20m
+                memory: 64Mi
+              limits:
+                memory: 512Mi
+            volumeMounts:
+            - name: sejf
+              mountPath: /dane
+            - name: kopie
+              mountPath: /kopie
+          volumes:
+          - name: sejf
+            persistentVolumeClaim:
+              claimName: ksiegajdg-sejf
+          - name: kopie
+            persistentVolumeClaim:
+              claimName: ksiegajdg-kopie
+---
+# Pod kopii nie potrzebuje sieci (udział SMB montuje węzeł, nie pod): blokada całego ruchu.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ksiegajdg-kopia
+  namespace: ksiegajdg
+spec:
+  podSelector:
+    matchLabels:
+      app: ksiegajdg-kopia
+  policyTypes: ["Ingress", "Egress"]

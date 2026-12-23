@@ -128,10 +128,12 @@ this file is the fast-lookup summary, not the source of truth for detail.
 
 ## CronJobs
 
-None. The nightly `shutdown-pods` / `shutdown-g3` CronJobs were removed on
-2026-09-19 (suspended by hand since 2026-06-08 after a failed run); g3-worker3
-shutdown and wake are done from the Homelab Dashboard. See
-[docs/RUNBOOKS.md](docs/RUNBOOKS.md#g3-worker3-shutdown--wake-cycle).
+- `vaultwarden/vaultwarden-backup`: nightly 03:30, age-encrypted, to MinIO + TrueNAS ([runbook](docs/RUNBOOKS.md#vaultwarden-backup)).
+- `k3s-backup/k3s-db-backup`: every 6 h on pi4-master, age-encrypted SQLite snapshot of the k3s datastore + token, to TrueNAS (required) + MinIO (best effort). The datastore is on an SD card with ~7 GB/day of writes and Secrets unencrypted. See the [runbook](docs/RUNBOOKS.md#k3s-datastore-backup) (restore procedure).
+
+The nightly `shutdown-pods` / `shutdown-g3` CronJobs were removed on
+2026-09-19; g3-worker3 shutdown and wake are done from the Homelab Dashboard
+([runbook](docs/RUNBOOKS.md#g3-worker3-shutdown--wake-cycle)).
 
 ## Storage (K3s StorageClasses)
 
