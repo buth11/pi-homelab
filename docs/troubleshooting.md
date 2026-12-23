@@ -962,3 +962,42 @@ after the event it exists for is not one. The watcher's failure mode was
 written down on 2026-10-29 as a P1 action item and then bit again on the
 exact path it guards. Failures of automation must reach a phone, not just
 a journal.
+
+## 2026-12-23 -- Alertmanager notifications arrived on the phone as raw JSON
+
+**Symptom:** every cluster alert in the ntfy app was the raw Alertmanager
+webhook payload (`{"receiver":"ntfy","status":"firing",...}`) instead of a
+readable title and text. Market alerts (`ntfy-market`) were fine.
+
+**Diagnosis:**
+- Live config (`alertmanager-kube-prometheus-stack-alertmanager` Secret,
+  only query strings printed): receiver `ntfy` had **no** query,
+  `ntfy-market` had `template=alertmanager`. Without that parameter ntfy.sh
+  posts the body as-is.
+- The repo was right all along (`REPLACE_ME?template=alertmanager`); the
+  URL is filled in with `--set-string` at deploy time.
+- `helm get values --revision N` for every revision: 5 (2026-09-12) had the
+  template, 6 (2026-10-04 08:48) did not, 7 (09:46) had no ntfy receivers
+  at all for about 16 minutes, 8 and 9 (2026-10-07) again without it.
+- Why it stuck: the deploy procedure in
+  [setup/10-market-exporter.md §10.3](../setup/10-market-exporter.md) copies
+  the *live* URL into `NTFY_URL`, so once the query was lost every later
+  deploy carried that forward. And its pre-deploy diff redacted the whole
+  `url:` line, query included, so the loss could not show up there.
+- Trap while verifying: `/api/v2/status` in Alertmanager shows webhook URLs
+  as `<secret>`, so it cannot confirm a URL change. Check
+  `/etc/alertmanager/config_out/alertmanager.env.yaml` in the pod instead
+  (redacting the topic).
+
+**Fix:** `helm upgrade` to revision 10 with the revision-9 values, only
+`receivers[1]...url` + `?template=alertmanager`, same chart `88.1.3`.
+Before applying: `--dry-run=server` gave the same 104 objects as revision
+9 with exactly one differing (the Alertmanager config Secret), and within
+it exactly one field (that URL's query). Reloaded at 17:00:23; a synthetic
+`NtfyTemplateTest2` alert posted through the API arrived formatted. §10.3
+now rebuilds the query instead of copying the live one, redacts only the
+topic, and checks that both ntfy URLs carry the template.
+
+**Lesson:** when a procedure reads a secret back from the live system to
+redeploy it, it also preserves whatever is wrong with it. Rebuild the
+non-secret parts from the repo, and redact only the part that is secret.

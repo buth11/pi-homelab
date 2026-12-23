@@ -419,6 +419,10 @@ stop infrastructure notifications.
    printing them:**
    ```bash
    NTFY_URL=$(helm get values kube-prometheus-stack -n monitoring -o json | jq -r '.alertmanager.config.receivers[1].webhook_configs[0].url')
+   # Rebuild the query instead of trusting the live value: between Helm
+   # revisions 6 and 9 (2026-10-04 .. 2026-12-23) the live URL had lost
+   # ?template=alertmanager, and copying it carried the bug forward.
+   NTFY_URL="${NTFY_URL%%\?*}?template=alertmanager"
    DEADMAN_URL=$(helm get values kube-prometheus-stack -n monitoring -o json | jq -r '.alertmanager.config.receivers[2].webhook_configs[0].url')
    read -rs NTFY_MARKET_TOPIC     # paste the topic name only, from the password manager
    MARKET_URL="https://ntfy.sh/${NTFY_MARKET_TOPIC}?template=alertmanager"
@@ -443,10 +447,13 @@ stop infrastructure notifications.
    kubectl -n monitoring get secret alertmanager-kube-prometheus-stack-alertmanager \
      -o jsonpath='{.data.alertmanager\.yaml}' | base64 -d > /tmp/am-live.yaml
    # decode the same Secret from /tmp/kps-manifests.yaml into /tmp/am-new.yaml
-   redact() { sed -E 's#url: .*#url: <redacted>#' "$1"; }
+   # Redact only the topic/path: the host and the ?query must stay visible,
+   # or a lost ?template=alertmanager never shows up in this diff.
+   redact() { sed -E 's#(url: "?https?://[^/]+/)[^?"]*#\1<redacted>#' "$1"; }
    wc -l /tmp/am-live.yaml /tmp/am-new.yaml        # both non-empty!
    diff <(redact /tmp/am-live.yaml) <(redact /tmp/am-new.yaml)
    grep -c REPLACE_ME /tmp/am-new.yaml             # must be 0
+   grep -c 'ntfy.sh/.*?template=alertmanager' /tmp/am-new.yaml   # must be 2 (ntfy, ntfy-market)
    ```
    Expected diff: additions only (`>`). Any removal (`<`) means stop.
 6. **Upgrade** with the identical command minus `--dry-run`, output to a
