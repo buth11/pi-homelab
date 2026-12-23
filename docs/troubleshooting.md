@@ -995,7 +995,8 @@ Before applying: `--dry-run=server` gave the same 104 objects as revision
 9 with exactly one differing (the Alertmanager config Secret), and within
 it exactly one field (that URL's query). Reloaded at 17:00:23 (checked in
 the pod's `config_out`), then a synthetic `NtfyTemplateTest2` alert was
-posted through the API (17:02:34) to check the formatting on the phone. §10.3
+posted through the API (17:02:34): it arrived on the phone as readable
+text, not JSON. §10.3
 now rebuilds the query instead of copying the live one, redacts only the
 topic, and checks that both ntfy URLs carry the template.
 
