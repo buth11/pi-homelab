@@ -229,8 +229,12 @@ Expect a few minutes of downtime for both.
    SMB DaemonSet re-registered. Kubernetes retries and it clears on its
    own.
 5. The `ansible-node-watcher` on `pi4-master` re-applies the kernel
-   modules role when the node's kubelet starts. Confirm with
-   `journalctl -u ansible-node-watcher -n 30` (this is the drift from
+   modules role when the node's kubelet starts, from its clone of `main`
+   at `/opt/pi-homelab`, and pushes a failed run to ntfy. Confirm with
+   `journalctl -u ansible-node-watcher -n 30` (look for `finished with
+   exit 0`). If it did not run, from the workstation:
+   `cd ansible && ansible-playbook site.yml --limit k3s-burst-worker`
+   (this is the drift from
    [postmortems/2026-09-09-k3s-burst-worker-cifs-mount-failure.md](postmortems/2026-09-09-k3s-burst-worker-cifs-mount-failure.md)).
 
 **Rollback:** old kernels stay installed. `proxmox-boot-tool kernel list`,

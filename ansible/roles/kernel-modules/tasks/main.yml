@@ -1,61 +1,107 @@
 ---
-- name: Check whether nls_utf8 module file exists on disk
-  ansible.builtin.stat:
-    path: "/lib/modules/{{ ansible_facts['kernel'] }}/kernel/fs/nls/nls_utf8.ko.zst"
-  register: nls_utf8_file_zst
+# nls_utf8 is needed by every CIFS mount with iocharset=utf8, i.e. every SMB
+# PVC in the cluster. On Ubuntu it ships in linux-modules-extra-<kernel>, and
+# the linux-image-virtual metapackage that k3s-burst-worker tracks does NOT
+# pull that in: every unattended kernel upgrade installs a kernel without it,
+# and the next reboot breaks SMB mounts (2026-09-09, 2026-12-21).
+#
+# So cover every installed kernel, not just the running one: a kernel that
+# unattended-upgrades installed this morning is fixed before it is booted.
+# Debian / Raspberry Pi OS kernels ship nls_utf8 in the base package, so the
+# install part is Ubuntu-only.
 
-- name: Check whether nls_utf8 module file exists on disk (uncompressed variant)
-  ansible.builtin.stat:
-    path: "/lib/modules/{{ ansible_facts['kernel'] }}/kernel/fs/nls/nls_utf8.ko"
-  register: nls_utf8_file_plain
+- name: Find installed kernels that lack nls_utf8
+  ansible.builtin.shell: |
+    set -o pipefail
+    dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'linux-image-[0-9]*' 2>/dev/null |
+      awk '$1 == "ii" { sub(/^linux-image-/, "", $2); print $2 }' |
+      while read -r k; do
+        [ -d "/lib/modules/$k" ] || continue
+        ls "/lib/modules/$k"/kernel/fs/nls/nls_utf8.ko* >/dev/null 2>&1 || echo "$k"
+      done
+  args:
+    executable: /bin/bash
+  register: kernels_missing_nls
+  check_mode: false  # read-only probe, also run under --check
+  changed_when: false
+  when: ansible_facts['distribution'] == "Ubuntu"
 
-- name: Set fact for whether nls_utf8 module file is present
-  ansible.builtin.set_fact:
-    nls_utf8_present: "{{ nls_utf8_file_zst.stat.exists or nls_utf8_file_plain.stat.exists }}"
-
-- name: Install linux-modules-extra on Ubuntu when module file is missing
+- name: Refresh the apt cache before looking for linux-modules-extra
   ansible.builtin.apt:
-    name: "linux-modules-extra-{{ ansible_facts['kernel'] }}"
-    state: present
     update_cache: true
+    cache_valid_time: 3600
   when:
     - ansible_facts['distribution'] == "Ubuntu"
-    - not nls_utf8_present
-  register: modules_extra_install
+    - kernels_missing_nls.stdout_lines | length > 0
 
-- name: Re-check module file after install attempt
-  ansible.builtin.stat:
-    path: "/lib/modules/{{ ansible_facts['kernel'] }}/kernel/fs/nls/nls_utf8.ko.zst"
-  register: nls_utf8_recheck
-  when: modules_extra_install is changed
+- name: Keep only kernels whose linux-modules-extra package apt can still install
+  ansible.builtin.shell: |
+    for k in {{ kernels_missing_nls.stdout_lines | map('quote') | join(' ') }}; do
+      apt-cache show "linux-modules-extra-$k" >/dev/null 2>&1 && echo "$k"
+    done
+  args:
+    executable: /bin/bash
+  register: kernels_installable
+  check_mode: false  # read-only probe, also run under --check
+  changed_when: false
+  when:
+    - ansible_facts['distribution'] == "Ubuntu"
+    - kernels_missing_nls.stdout_lines | length > 0
 
-- name: Fail loudly if module still missing on Ubuntu after install
+- name: Install linux-modules-extra for every installed kernel that lacks nls_utf8
+  ansible.builtin.apt:
+    name: "{{ kernels_installable.stdout_lines | map('regex_replace', '^', 'linux-modules-extra-') | list }}"
+    state: present
+  when:
+    - ansible_facts['distribution'] == "Ubuntu"
+    - kernels_installable.stdout_lines | default([]) | length > 0
+
+- name: Report old kernels that apt can no longer fix
+  ansible.builtin.debug:
+    msg: >
+      No linux-modules-extra package in the apt index for
+      {{ kernels_missing_nls.stdout_lines | difference(kernels_installable.stdout_lines) | join(', ') }}
+      on {{ inventory_hostname }}. Harmless unless you boot one of them by
+      hand; SMB mounts would fail on it.
+  when:
+    - ansible_facts['distribution'] == "Ubuntu"
+    - kernels_missing_nls.stdout_lines | length > 0
+    - kernels_missing_nls.stdout_lines | difference(kernels_installable.stdout_lines) | length > 0
+
+- name: Look for nls_utf8 for the running kernel
+  ansible.builtin.find:
+    paths: "/lib/modules/{{ ansible_facts['kernel'] }}/kernel/fs/nls"
+    patterns: "nls_utf8.ko*"
+  register: nls_utf8_running
+
+- name: Fail loudly if the running kernel still has no nls_utf8 on Ubuntu
   ansible.builtin.fail:
     msg: >
-      nls_utf8 module not found for kernel {{ ansible_facts['kernel'] }}
-      on {{ inventory_hostname }} even after installing linux-modules-extra.
+      nls_utf8 module not found for the running kernel
+      {{ ansible_facts['kernel'] }} on {{ inventory_hostname }}, even after
+      trying to install linux-modules-extra. SMB PVCs on this node will not
+      mount.
   when:
     - ansible_facts['distribution'] == "Ubuntu"
-    - not nls_utf8_present
-    - modules_extra_install is changed
-    - not nls_utf8_recheck.stat.exists
+    - nls_utf8_running.matched == 0
 
 - name: Load nls_utf8 kernel module now
   community.general.modprobe:
     name: nls_utf8
     state: present
-  when: nls_utf8_present or (modules_extra_install is defined and modules_extra_install is changed)
+  when: nls_utf8_running.matched > 0
 
 - name: Ensure nls_utf8 loads automatically on every boot
   ansible.builtin.copy:
     dest: /etc/modules-load.d/nls_utf8.conf
     content: "nls_utf8\n"
     mode: "0644"
-  when: nls_utf8_present or (modules_extra_install is defined and modules_extra_install is changed)
+  when: nls_utf8_running.matched > 0
 
 - name: Verify nls_utf8 is currently loaded
   ansible.builtin.command: lsmod
   register: lsmod_output
+  check_mode: false  # read-only probe, also run under --check
   changed_when: false
 
 - name: Report nls_utf8 status
