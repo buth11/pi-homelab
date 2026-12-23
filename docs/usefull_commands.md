@@ -71,14 +71,17 @@ sudo journalctl -u k3s -n 50 --no-pager
 ## Cluster management
 
 ```bash
-# Update kubeconfig (Windows PowerShell)
-ssh buth11@192.168.50.10 "sudo cat /etc/rancher/k3s/k3s.yaml" > "$HOME\.kube\config"
-(Get-Content "$HOME\.kube\config") -replace '127.0.0.1', '192.168.50.10' | Set-Content "$HOME\.kube\config"
+# Update kubeconfig on the admin workstation (see docs/WORKSTATION.md).
+# Write to .new first, so a failed ssh can't leave an empty config behind.
+ssh pi4-master "sudo cat /etc/rancher/k3s/k3s.yaml" > ~/.kube/config.new
+sed -i 's#https://127.0.0.1:6443#https://192.168.50.10:6443#' ~/.kube/config.new
+chmod 600 ~/.kube/config.new && mv ~/.kube/config.new ~/.kube/config
 
-# Update kubeconfig (devcontainer)
-ssh buth11@192.168.50.10 "sudo cat /etc/rancher/k3s/k3s.yaml" > ~/.kube/config
-sed -i 's/127.0.0.1/192.168.50.10/g' ~/.kube/config
-chmod 600 ~/.kube/config
+# SSH aliases from ~/.ssh/config (docs/WORKSTATION.md#ssh)
+#   pi4-master, pi4-worker2, g3, k3s-burst-worker   (user buth11)
+ssh truenas        # user truenas_admin
+ssh proxmox        # root, jumps through pi4-master (pve-firewall)
+ssh -N -L 8006:192.168.50.20:8006 pi4-master   # Proxmox web UI at https://localhost:8006
 
 # Cluster shutdown (pi4-master, pi4-worker2, g3-worker3 -- no Pi3, decommissioned)
 ssh buth11@192.168.50.10 "sudo shutdown -h now" &
