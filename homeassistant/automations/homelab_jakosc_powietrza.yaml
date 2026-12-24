@@ -1,0 +1,33 @@
+# Live export from Home Assistant (automation id: homelab_jakosc_powietrza). Apply with homeassistant/apply_automations.py
+alias: 'Powietrze: CO₂, formaldehyd, VOC'
+triggers:
+- trigger: numeric_state
+  entity_id: sensor.jakosc_powietrza_co2
+  above: 1500
+  for: 00:15:00
+  variables:
+    what: CO₂
+    unit: ppm
+- trigger: numeric_state
+  entity_id: sensor.jakosc_powietrza_formaldehyd
+  above: 100
+  for: 00:30:00
+  variables:
+    what: Formaldehyd
+    unit: µg/m³
+- trigger: numeric_state
+  entity_id: sensor.jakosc_powietrza_voc
+  above: 1000
+  for: 00:30:00
+  variables:
+    what: VOC
+    unit: ppb
+conditions: []
+actions:
+- action: notify.mobile_app_galaxy_s26_ultra
+  data:
+    title: 'Przewietrz salon: {{ what }}'
+    message: '{{ what }} {{ trigger.to_state.state }} {{ unit }}.'
+    data:
+      tag: powietrze_{{ what }}
+mode: parallel

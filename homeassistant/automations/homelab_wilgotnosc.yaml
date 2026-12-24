@@ -1,0 +1,26 @@
+# Live export from Home Assistant (automation id: homelab_wilgotnosc). Apply with homeassistant/apply_automations.py
+alias: 'Powietrze: wysoka wilgotność'
+description: Pokoje > 70% przez 2 h, łazienka > 80% przez 1 h (żeby nie reagować na prysznic).
+triggers:
+- trigger: numeric_state
+  entity_id:
+  - sensor.salon_humidity
+  - sensor.kuchnia_humidity
+  - sensor.maly_pokoj_humidity
+  - sensor.jakosc_powietrza_humidity
+  above: 70
+  for: 02:00:00
+- trigger: numeric_state
+  entity_id: sensor.lazienka_humidity
+  above: 80
+  for: 01:00:00
+conditions: []
+actions:
+- action: notify.mobile_app_galaxy_s26_ultra
+  data:
+    title: 'Wysoka wilgotność: {{ area_name(trigger.entity_id) or trigger.to_state.name }}'
+    message: Wilgotność {{ trigger.to_state.state }}% utrzymuje się od dłuższego czasu ({{ trigger.to_state.name
+      }}). Przewietrz, żeby nie zbierała się wilgoć przy oknach.
+    data:
+      tag: wilgotnosc_{{ trigger.entity_id }}
+mode: parallel

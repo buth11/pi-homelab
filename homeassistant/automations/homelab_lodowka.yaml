@@ -1,0 +1,24 @@
+# Live export from Home Assistant (automation id: homelab_lodowka). Apply with homeassistant/apply_automations.py
+alias: 'Urządzenia: lodówka nie pobiera prądu'
+description: Normalnie sprężarka stoi najdłużej ok. 1 h. 0 W przez 2 h albo brak odczytu przez 30 min = problem.
+triggers:
+- trigger: numeric_state
+  entity_id: sensor.lodowka_power
+  below: 1
+  for: 02:00:00
+- trigger: state
+  entity_id: sensor.lodowka_power
+  to: unavailable
+  for: 00:30:00
+conditions: []
+actions:
+- action: notify.mobile_app_galaxy_s26_ultra
+  data:
+    title: 'Lodówka: brak poboru prądu'
+    message: 'Lodówka nie pobiera prądu od dłuższego czasu (stan: {{ trigger.to_state.state }}). Sprawdź gniazdko
+      i lodówkę.'
+    data:
+      tag: lodowka
+      priority: high
+      ttl: 0
+mode: single

@@ -1,0 +1,85 @@
+# Live export from Home Assistant (automation id: homelab_okno_glowica). Apply with homeassistant/apply_automations.py
+alias: 'Ogrzewanie: otwarte okno wyłącza głowicę'
+description: 'Okno otwarte > 2 min: zapamiętaj stan głowicy i ją wyłącz. Zamknięte > 1 min: przywróć zapamiętany
+  stan (tylko jeśli głowica nadal jest wyłączona).'
+triggers:
+- trigger: state
+  entity_id: binary_sensor.salon_okno_contact
+  from: 'off'
+  to: 'on'
+  for: 00:02:00
+  id: open
+  variables:
+    room: salon
+    climate: climate.salon_kal
+    name: Salon
+- trigger: state
+  entity_id: binary_sensor.salon_okno_contact
+  from: 'on'
+  to: 'off'
+  for: 00:01:00
+  id: close
+  variables:
+    room: salon
+    climate: climate.salon_kal
+    name: Salon
+- trigger: state
+  entity_id: binary_sensor.maly_pokoj_okno_contact
+  from: 'off'
+  to: 'on'
+  for: 00:02:00
+  id: open
+  variables:
+    room: maly_pokoj
+    climate: climate.maly_pokoj_cal
+    name: Mały pokój
+- trigger: state
+  entity_id: binary_sensor.maly_pokoj_okno_contact
+  from: 'on'
+  to: 'off'
+  for: 00:01:00
+  id: close
+  variables:
+    room: maly_pokoj
+    climate: climate.maly_pokoj_cal
+    name: Mały pokój
+conditions: []
+actions:
+- choose:
+  - conditions:
+    - condition: template
+      value_template: '{{ trigger.id == ''open'' and not is_state(climate, ''off'') }}'
+    sequence:
+    - action: scene.create
+      data:
+        scene_id: okno_{{ room }}
+        snapshot_entities:
+        - '{{ climate }}'
+    - action: climate.set_hvac_mode
+      target:
+        entity_id: '{{ climate }}'
+      data:
+        hvac_mode: 'off'
+    - action: notify.mobile_app_galaxy_s26_ultra
+      data:
+        title: 'Okno otwarte: {{ name }}'
+        message: Głowica wyłączona na czas wietrzenia. Włączy się po zamknięciu okna.
+        data:
+          tag: okno_{{ room }}
+  - conditions:
+    - condition: template
+      value_template: '{{ trigger.id == ''close'' and is_state(climate, ''off'') and states(''scene.okno_'' ~ room)
+        not in [''unknown'', ''unavailable''] }}'
+    sequence:
+    - action: scene.turn_on
+      target:
+        entity_id: scene.okno_{{ room }}
+    - action: scene.delete
+      target:
+        entity_id: scene.okno_{{ room }}
+    - action: notify.mobile_app_galaxy_s26_ultra
+      data:
+        message: clear_notification
+        data:
+          tag: okno_{{ room }}
+mode: parallel

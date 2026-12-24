@@ -1,0 +1,22 @@
+# Live export from Home Assistant (automation id: homelab_kopie_ha). Apply with homeassistant/apply_automations.py
+alias: 'Kopie zapasowe: HA nie zrobił kopii od ponad doby'
+description: 'Kopie automatyczne codziennie o 4:00 (lokalnie + TrueNAS ha-backups). Sprawdzenie o 7:00: ostatnia
+  udana kopia starsza niż 26 h albo brak danych = powiadomienie.'
+triggers:
+- trigger: time
+  at: 07:00:00
+conditions:
+- condition: template
+  value_template: '{% set s = states(''sensor.backup_last_successful_automatic_backup'') %}{{ s in [''unknown'',
+    ''unavailable''] or (now() - as_datetime(s)).total_seconds() > 26 * 3600 }}'
+actions:
+- action: notify.mobile_app_galaxy_s26_ultra
+  data:
+    title: Kopia HA nie powstała
+    message: 'Ostatnia udana kopia automatyczna: {{ states(''sensor.backup_last_successful_automatic_backup'') }}.
+      Sprawdź Ustawienia → System → Kopie zapasowe (czy TrueNAS i udział ha-backups są dostępne).'
+    data:
+      tag: kopie_ha
+      priority: high
+      ttl: 0
+mode: single
