@@ -56,6 +56,12 @@ WIREGUARD_ADDRESS=<Address from conf>
 
 ### pvc.yaml
 
+> **Historical.** These two pi4-worker2 PVCs were the first layout (2026-05-30).
+> They were replaced in July 2026 and deleted on 2026-12-24. Today's volumes are
+> `qbittorrent-config-local` and `qbittorrent-firefox-config` on g3-worker3
+> (`k8s/qbittorrent/pvc-local.yaml`), plus `qbittorrent-downloads-tank-bulk` on
+> TrueNAS (`k8s/filebrowser/storageclass-downloads.yaml`).
+
 ```yaml
 apiVersion: v1
 kind: PersistentVolumeClaim
