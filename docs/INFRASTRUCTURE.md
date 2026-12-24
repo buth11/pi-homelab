@@ -70,7 +70,11 @@ on `local-path` for exactly this reason worth calling out.
 - 19 Zigbee devices / ~200 HA entities: 8× Nous A7Z + 4× Girier
   JR-ZPM01 metering plugs (also serve as mesh routers), 4× HOBEIAN
   temp/humidity, 1× Aqara weather, 1× Tuya air quality.
-- Address `192.168.50.173` (DHCP, not reserved yet). The TrueNAS backup share only allows that address.
+- Address `192.168.50.173`. Since 2026-12-24 it is a DHCP reservation on the ASUS router for the VM's
+  MAC `BC:24:11:58:8E:4D` (VM 100 `net0`); HAOS itself stays on DHCP. The router has no SSH, so the
+  reservation is set in its web panel: LAN → DHCP Server → Manually Assigned IP. Keep it: the TrueNAS
+  `ha-backups` share only allows that address. If the VM's NIC is ever recreated (new MAC), update the
+  reservation, or backups to TrueNAS stop.
 - **Automations and backups** (since 2026-12-24): see [homeassistant/README.md](../homeassistant/README.md).
   10 automations are kept as YAML in `homeassistant/automations/` and pushed with
   `homeassistant/apply_automations.py`. Daily encrypted backup at 04:00 goes to local storage and the

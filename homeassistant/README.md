@@ -36,8 +36,10 @@ or the next apply overwrites it.
   SMB share `ha-backups` on dataset `tank-bulk/backups/home-assistant` (covered by the recursive 4-week
   snapshot task on `tank-bulk/backups`).
 - TrueNAS user `habackup` (SMB only, no shell, no sudo) owns the dataset (`770`). The share's Hosts Allow is
-  the HA address `192.168.50.173`. **If HA gets a new DHCP address, backups to TrueNAS fail.** Then the
-  `homelab_kopie_ha` alert fires. Reserve the address on the router.
+  the HA address `192.168.50.173`, which is a DHCP reservation on the router (MAC `BC:24:11:58:8E:4D`,
+  since 2026-12-24). **If HA ever gets a different address, backups to TrueNAS fail.** That can happen
+  with a new VM NIC/MAC or a router reset. The `homelab_kopie_ha` alert then fires. Fix the
+  reservation, or change the share's Hosts Allow.
 - Secrets, never committed:
   - SMB password: `~/.config/homelab/ha-backup-smb.pass` on the admin workstation.
   - Backup encryption key: `~/.config/homelab/ha-backup-encryption.key`.
