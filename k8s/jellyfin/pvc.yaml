@@ -1,3 +1,4 @@
+# The media library PVC is jellyfin-media-v2, in storageclass-and-pvc-media.yaml.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -10,16 +11,3 @@ spec:
   resources:
     requests:
       storage: 10Gi
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: jellyfin-media
-  namespace: jellyfin
-spec:
-  accessModes:
-    - ReadWriteMany
-  storageClassName: nas-smb
-  resources:
-    requests:
-      storage: 800Gi

@@ -79,7 +79,7 @@ this file is the fast-lookup summary, not the source of truth for detail.
 - **k3s-burst-worker**: 192.168.50.30, Proxmox VM worker (all nodes on K3s v1.36.4 since 2026-09-19 — see docs/KUBERNETES.md)
 - **Proxmox VE**: 192.168.50.20 (mgmt) / 10.10.10.1 (storage net), GMKtec Topton FU02 AMD 7730U, 64GB RAM, 1TB SATA SSD + 2TB NVMe local
 - **TrueNAS SCALE**: 192.168.50.21 (mgmt) / 10.10.10.2 (storage net), GMKtec Topton AMD 5600U, 29GB RAM, 3 ZFS pools (~12.5 TiB usable)
-- **NAS (legacy)**: //ASUS/Crucial_2TB (SMB, 2TB) — media library migrated off this to TrueNAS, kept for qBittorrent working dir
+- **NAS (legacy)**: //ASUS/Crucial_2TB on the router — gone since the July 2026 disk swap; `nas-smb` and its PVCs removed 2026-12-24. All SMB storage is TrueNAS now
 - **Router**: ASUS RT-AX86U, 192.168.50.1
 
 ## Network / IP Layout
@@ -110,7 +110,7 @@ this file is the fast-lookup summary, not the source of truth for detail.
 - **Market Exporter**: namespace market, Prometheus exporter for USD/PLN, BTC and gold (Yahoo, CoinGecko, NBP) with level-crossing alerts routed to a dedicated ntfy topic (`category=market`) — see setup/10-market-exporter.md
 - **Prometheus/Grafana/Alertmanager**: namespace monitoring, Helm-managed (`helm/node-alerting`)
 - **MetalLB**: IP pool 192.168.50.50-80
-- **SMB CSI Driver**: StorageClass nas-smb -> //ASUS/Crucial_2TB
+- **SMB CSI Driver**: StorageClasses `smb-*` -> TrueNAS shares (see Storage below)
 
 ## VPN
 
@@ -139,7 +139,7 @@ The nightly `shutdown-pods` / `shutdown-g3` CronJobs were removed on
 
 Quick reference — full detail in [docs/KUBERNETES.md](docs/KUBERNETES.md#storageclasses).
 - local-path: domyślny dla config PVC (node-local, no snapshots)
-- nas-smb: SMB CSI -> //ASUS/Crucial_2TB (legacy, qBittorrent working dir only)
+- smb-tank-bulk-downloads: SMB CSI -> TrueNAS //downloads (qBittorrent working dir)
 - smb-tank-fast: SMB CSI -> TrueNAS tank-fast/k3s-pv (ZFS-snapshotted)
 - smb-tank-bulk-media: SMB CSI -> TrueNAS tank-bulk/media (Jellyfin, reclaimPolicy Retain)
 
