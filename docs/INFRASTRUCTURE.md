@@ -76,7 +76,7 @@ on `local-path` for exactly this reason worth calling out.
   `ha-backups` share only allows that address. If the VM's NIC is ever recreated (new MAC), update the
   reservation, or backups to TrueNAS stop.
 - **Automations and backups** (since 2026-12-24): see [homeassistant/README.md](../homeassistant/README.md).
-  12 automations are kept as YAML in `homeassistant/automations/` and pushed with
+  13 automations are kept as YAML in `homeassistant/automations/` and pushed with
   `homeassistant/apply_automations.py`. Daily encrypted backup at 04:00 goes to local storage and the
   TrueNAS share `ha-backups` (`tank-bulk/backups/home-assistant`, user `habackup`).
 - Zigbee2MQTT **availability is enabled** (2026-12-24): battery devices go `unavailable` after 25 h without

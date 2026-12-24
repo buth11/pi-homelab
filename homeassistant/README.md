@@ -12,6 +12,7 @@ All notifications go to the HA companion app (`notify.mobile_app_galaxy_s26_ultr
 |---|---|
 | `homelab_okno_glowica` | Window open > 2 min: snapshot the radiator valve, turn it off, notify. Closed > 1 min: restore the snapshot. Salon and Mały pokój. |
 | `homelab_wilgotnosc` | Humidity > 70% for 2 h in rooms, > 80% for 1 h in the bathroom. |
+| `homelab_wilgotnosc_niska` | Any indoor humidity sensor (whole flat, bathroom included) < 40% for 2 h: run the humidifier (dry air and sinuses). Quiet 22:00–07:00; an 08:00 check reports what is still below 40%. |
 | `homelab_jakosc_powietrza` | CO₂ > 1500 ppm for 15 min, formaldehyde > 100 µg/m³ or VOC > 1000 ppb for 30 min. |
 | `homelab_pralka_koniec` | Washer done: > 20 W for 2 min, then < 4 W for 5 min. |
 | `homelab_zmywarka_koniec` | Dishwasher done: same, but < 4 W for 15 min (it idles ~10 min at 1–2 W mid-cycle). |

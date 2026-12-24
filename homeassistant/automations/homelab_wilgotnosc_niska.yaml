@@ -1,0 +1,46 @@
+# Live export from Home Assistant (automation id: homelab_wilgotnosc_niska). Apply with homeassistant/apply_automations.py
+#
+# Dry air is bad for the sinuses; 40–60% is the usual comfort range. Alert when any part of the flat stays
+# below 40% for 2 h. Covers every indoor humidity sensor in the flat (salon ×2, kuchnia, mały pokój,
+# łazienka); only the outdoor weather sensor is left out.
+# History when this was added (10 days, 2026-12-14..24): no room went below 42%, so it should
+# only fire in genuinely dry spells (frost outside + heating).
+# No pushes at night: a drop between 22:00 and 07:00 is reported by the 08:00 check instead.
+alias: 'Powietrze: niska wilgotność'
+description: Mieszkanie (wszystkie czujniki w środku) < 40% przez 2 h (suche powietrze szkodzi zatokom). W nocy cisza, zaległe o 08:00.
+triggers:
+- trigger: numeric_state
+  entity_id:
+  - sensor.salon_humidity
+  - sensor.kuchnia_humidity
+  - sensor.maly_pokoj_humidity
+  - sensor.jakosc_powietrza_humidity
+  - sensor.lazienka_humidity
+  below: 40
+  for: 02:00:00
+  id: spadek
+- trigger: time
+  at: 08:00:00
+  id: rano
+conditions:
+- condition: time
+  after: 07:00:00
+  before: '22:00:00'
+actions:
+- variables:
+    pokoje: >-
+      {% set names = {'sensor.salon_humidity': 'Salon', 'sensor.jakosc_powietrza_humidity': 'Salon (czujnik
+      powietrza)', 'sensor.kuchnia_humidity': 'Kuchnia', 'sensor.maly_pokoj_humidity': 'Mały pokój',
+      'sensor.lazienka_humidity': 'Łazienka'} %}{% set ns = namespace(o=[]) %}{% for e, n in names.items()
+      %}{% if states(e) | is_number and states(e) | float < 40 %}{% set ns.o = ns.o + [n ~ ' ' ~ states(e)
+      | round(0) | int ~ '%'] %}{% endif %}{% endfor %}{{ ns.o }}
+- condition: template
+  value_template: '{{ pokoje | count > 0 }}'
+- action: notify.mobile_app_galaxy_s26_ultra
+  data:
+    title: 'Suche powietrze: {{ pokoje | join('', '') }}'
+    message: Wilgotność w mieszkaniu poniżej 40%. Włącz nawilżacz albo rozwieś pranie; suche
+      powietrze wysusza śluzówkę i zatoki. Dobry zakres to 40–60%.
+    data:
+      tag: wilgotnosc_niska
+mode: single
