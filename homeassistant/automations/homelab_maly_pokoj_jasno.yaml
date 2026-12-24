@@ -1,0 +1,80 @@
+# Live export from Home Assistant (automation id: homelab_maly_pokoj_jasno). Apply with homeassistant/apply_automations.py
+#
+# When the mały pokój is already bright from daylight, the ceiling light is switched off 30 s after
+# someone turns it on.
+#
+# The SNZB-03P only knows "dim"/"bright", and with the lamp on it reads "bright" anyway. HA records
+# only changes of that value, not every report. So "bright right now" cannot tell daylight from the
+# lamp. The helper input_boolean.maly_pokoj_jasno_od_dnia (created in the HA UI, Settings → Helpers)
+# remembers daylight instead:
+#   - set when the sensor changes to "bright" while both lamp channels have been off for 30 s,
+#   - cleared when the sensor changes to "dim", and at sunset (a lit lamp keeps the sensor on
+#     "bright" through dusk, so it would never report "dim" on its own).
+# Effect: on a grey winter day the sensor mostly reads "dim" and this never fires.
+# Override for adults: switch this automation off in the HA app.
+alias: 'Mały pokój: w dzień zgaś światło po 30 s'
+triggers:
+- trigger: state
+  entity_id: sensor.0x403802fffe33fa11_illumination
+  to: bright
+  id: jasno
+- trigger: state
+  entity_id: sensor.0x403802fffe33fa11_illumination
+  to: dim
+  id: ciemno
+- trigger: state
+  entity_id: sun.sun
+  to: below_horizon
+  id: ciemno
+- trigger: state
+  entity_id:
+  - switch.sypialnia_swiatlo_l1
+  - switch.sypialnia_swiatlo_l2
+  from: 'off'
+  to: 'on'
+  for: 00:00:30
+  id: lampa
+conditions: []
+actions:
+- choose:
+  - conditions:
+    - condition: trigger
+      id: jasno
+    - condition: state
+      entity_id: sun.sun
+      state: above_horizon
+    - condition: state
+      entity_id: switch.sypialnia_swiatlo_l1
+      state: 'off'
+      for: 00:00:30
+    - condition: state
+      entity_id: switch.sypialnia_swiatlo_l2
+      state: 'off'
+      for: 00:00:30
+    sequence:
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.maly_pokoj_jasno_od_dnia
+  - conditions:
+    - condition: trigger
+      id: ciemno
+    sequence:
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.maly_pokoj_jasno_od_dnia
+  - conditions:
+    - condition: trigger
+      id: lampa
+    - condition: state
+      entity_id: input_boolean.maly_pokoj_jasno_od_dnia
+      state: 'on'
+    - condition: state
+      entity_id: sun.sun
+      state: above_horizon
+    sequence:
+    - action: switch.turn_off
+      target:
+        entity_id:
+        - switch.sypialnia_swiatlo_l1
+        - switch.sypialnia_swiatlo_l2
+mode: queued

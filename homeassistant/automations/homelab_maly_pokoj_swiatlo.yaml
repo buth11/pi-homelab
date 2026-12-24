@@ -1,0 +1,41 @@
+# Live export from Home Assistant (automation id: homelab_maly_pokoj_swiatlo). Apply with homeassistant/apply_automations.py
+#
+# Turns the mały pokój (area "Sypialnia") light off once nobody has moved there for 3 minutes.
+# The SNZB-03P reports "no motion" 60 s after the last movement, so the light goes off about
+# 4 minutes after the last detected motion. The user chose 3 min, knowing that on 2026-12-24 a
+# person sitting still in the lit room produced occupancy gaps of up to ~4 minutes; someone
+# sitting very still can get the light switched off. 10 min was the original, safer value.
+# Daylight is handled separately: homelab_maly_pokoj_jasno.yaml.
+# If the PIR is unavailable, the state conditions are not met and nothing is switched off.
+alias: 'Mały pokój: zgaś światło po 3 min bez ruchu'
+triggers:
+- trigger: state
+  entity_id: binary_sensor.0x403802fffe33fa11_occupancy
+  to: 'off'
+  for: 00:03:00
+- trigger: state
+  entity_id:
+  - switch.sypialnia_swiatlo_l1
+  - switch.sypialnia_swiatlo_l2
+  to: 'on'
+  for: 00:03:00
+conditions:
+- condition: state
+  entity_id: binary_sensor.0x403802fffe33fa11_occupancy
+  state: 'off'
+  for: 00:03:00
+- condition: or
+  conditions:
+  - condition: state
+    entity_id: switch.sypialnia_swiatlo_l1
+    state: 'on'
+  - condition: state
+    entity_id: switch.sypialnia_swiatlo_l2
+    state: 'on'
+actions:
+- action: switch.turn_off
+  target:
+    entity_id:
+    - switch.sypialnia_swiatlo_l1
+    - switch.sypialnia_swiatlo_l2
+mode: single

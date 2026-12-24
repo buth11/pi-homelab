@@ -20,6 +20,15 @@ All notifications go to the HA companion app (`notify.mobile_app_galaxy_s26_ultr
 | `homelab_baterie` | 18:00 digest of batteries < 25% or `battery_low`. |
 | `homelab_zigbee_niedostepne` | A Zigbee device unavailable for 30 min (needs Zigbee2MQTT availability, enabled 2026-12-24), or the Z2M bridge down for 5 min. Excludes the spare plug `Zapas 3`. |
 | `homelab_kopie_ha` | 07:00: no successful automatic backup in 26 h. |
+| `homelab_maly_pokoj_swiatlo` | Mały pokój ceiling light (`Sypialnia_swiatlo` L1+L2) off after 3 min without motion, i.e. ~4 min after the last movement (the PIR's own 60 s timeout comes first). Someone sitting very still can get it switched off. |
+| `homelab_maly_pokoj_jasno` | Same light off 30 s after it is turned on, if the room is already bright from daylight. Uses the helper below. Adults: switch this automation off in the app. |
+
+**Helper `input_boolean.maly_pokoj_jasno_od_dnia`** ("Mały pokój: jasno od dnia", icon
+`mdi:white-balance-sunny`). Created in the HA UI (Settings → Devices & services → Helpers → Toggle).
+It is not in this folder, so recreate it by hand after a rebuild. It exists because the SNZB-03P only
+reports `dim`/`bright`, reads `bright` whenever the lamp is on, and HA records only changes of that
+value. `homelab_maly_pokoj_jasno` sets it on `bright` while both lamp channels have been off for
+30 s (sun up), and clears it on `dim` or at sunset.
 
 Thresholds come from 7 days of sensor history. Not deployed: steering the valves by room
 sensors (`external_temperature_input`). The household prefers the current temperatures.
