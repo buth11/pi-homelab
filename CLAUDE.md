@@ -80,7 +80,8 @@ this file is the fast-lookup summary, not the source of truth for detail.
 - **Proxmox VE**: 192.168.50.20 (mgmt) / 10.10.10.1 (storage net), GMKtec Topton FU02 AMD 7730U, 64GB RAM, 1TB SATA SSD + 2TB NVMe local
 - **TrueNAS SCALE**: 192.168.50.21 (mgmt) / 10.10.10.2 (storage net), GMKtec Topton AMD 5600U, 29GB RAM, 3 ZFS pools (~12.5 TiB usable)
 - **NAS (legacy)**: //ASUS/Crucial_2TB on the router — gone since the July 2026 disk swap; `nas-smb` and its PVCs removed 2026-12-24. All SMB storage is TrueNAS now
-- **Router**: ASUS RT-AX86U, 192.168.50.1
+- **Home Assistant**: 192.168.50.173, HAOS VM 100 on Proxmox (DHCP reservation by MAC on the router)
+- **Router**: ASUS RT-AX86U, 192.168.50.1 (web panel only, no SSH; DHCP reservations live here)
 
 ## Network / IP Layout
 
