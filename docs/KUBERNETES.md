@@ -65,9 +65,15 @@ over an out-of-band edit within its sync interval.
 | StorageClass | Backing | Use |
 |---|---|---|
 | `local-path` | node-local `hostPath` (K3s built-in) | default for config PVCs; **no replication, no snapshots** |
-| `nas-smb` | SMB → `//ASUS/Crucial_2TB` | legacy; qBittorrent working dir only |
 | `smb-tank-fast` | SMB CSI → TrueNAS `tank-fast/k3s-pv` | general K3s PVs, ZFS-snapshotted |
 | `smb-tank-bulk-media` | SMB CSI → TrueNAS `tank-bulk/media` | Jellyfin library, `reclaimPolicy: Retain` |
+| `smb-tank-bulk-downloads` | SMB CSI → TrueNAS `//downloads` | qBittorrent working dir, also mounted by File Browser and the arr-stack, `Retain` |
+| `smb-tank-bulk-syncthing` | SMB CSI → TrueNAS `//syncthing` | Syncthing config + data, `Retain` |
+| `smb-vaultwarden-backups` | SMB CSI → TrueNAS `//vaultwarden-backups` | Vaultwarden backup CronJob, `Retain`; share Hosts Allow = the 4 node IPs (tailnet clients still get in: the subnet router SNATs them to .10) |
+
+The old `nas-smb` class (ASUS router USB disk) was removed on 2026-12-24.
+The disk has been unreachable since the July 2026 swap (see
+[troubleshooting.md](troubleshooting.md)); nothing had mounted it since.
 
 `local-path` PVs are pinned via `nodeAffinity` to whichever node first
 claimed them — always pair a `local-path` PVC with a matching

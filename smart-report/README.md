@@ -236,4 +236,3 @@ reliably, because `*` also matches extra arguments.
   date), but they have no SMART and wear cannot be read.
 - **k3s-burst-worker**: virtual disk. Its physical disks show under
   `proxmox`.
-- **//ASUS/Crucial_2TB**: USB disk on the router, SMART not reachable.

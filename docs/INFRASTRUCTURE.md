@@ -81,11 +81,12 @@ on `local-path` for exactly this reason worth calling out.
 
 ## Legacy NAS
 
-`//ASUS/Crucial_2TB` (SMB, 2TB) — the media library has
-been fully migrated off this to TrueNAS `tank-bulk`; the only thing still
-pointed at it is qBittorrent's working/download directory (`nas-smb`
-StorageClass). Don't add new PVCs against it; it's being kept alive for
-exactly one legacy mount, not as ongoing shared storage.
+`//ASUS/Crucial_2TB` (SMB on the router's USB disk) is retired. The
+media library moved to TrueNAS `tank-bulk` and qBittorrent to
+`smb-tank-bulk-downloads`. Since the July 2026 disk swap the share no longer
+resolves or answers. The `nas-smb` StorageClass, its `nas-credentials`
+Secret and its last three orphaned qBittorrent PVCs were removed on
+2026-12-24. Don't bring it back as cluster storage.
 
 ## See also
 
