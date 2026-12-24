@@ -1,0 +1,48 @@
+# Live export from Home Assistant (automation id: homelab_zigbee_niedostepne). Apply with homeassistant/apply_automations.py
+alias: 'Zigbee: urządzenie niedostępne'
+description: 'Pomija gniazdko Zapas 3 (zapasowe, zwykle odłączone). Wymaga włączonej dostępności w Zigbee2MQTT (urządzenia
+  na baterie: brak raportu 25 h, zasilane: 10 min). Powiadomienie po 30 min niedostępności.'
+triggers:
+- trigger: template
+  for: 00:30:00
+  value_template: '{{ integration_entities(''mqtt'') | select(''match'', ''^(sensor|binary_sensor|climate|switch)\.'')
+    | reject(''match'', ''.*(zigbee2mqtt_bridge|zapas_3)'') | select(''is_state'', ''unavailable'') | list | count
+    > 0 }}'
+  id: devices
+- trigger: state
+  entity_id: binary_sensor.zigbee2mqtt_bridge_connection_state
+  to: 'off'
+  for: 00:05:00
+  id: bridge
+conditions: []
+actions:
+- choose:
+  - conditions:
+    - condition: trigger
+      id: bridge
+    sequence:
+    - action: notify.mobile_app_galaxy_s26_ultra
+      data:
+        title: Zigbee2MQTT nie działa
+        message: 'Mostek Zigbee2MQTT jest rozłączony od 5 min: żadne urządzenie Zigbee nie działa.'
+        data:
+          tag: z2m_bridge
+          priority: high
+          ttl: 0
+  - conditions:
+    - condition: trigger
+      id: devices
+    sequence:
+    - variables:
+        names: '{% set ns = namespace(o=[]) %}{% for e in integration_entities(''mqtt'') | select(''match'', ''^(sensor|binary_sensor|climate|switch)\.'')
+          | reject(''match'', ''.*(zigbee2mqtt_bridge|zapas_3)'') | select(''is_state'', ''unavailable'') %}{% set
+          d = device_id(e) %}{% set ns.o = ns.o + [(device_attr(d, ''name_by_user'') or device_attr(d, ''name''))
+          if d else e] %}{% endfor %}{{ ns.o | unique | list }}'
+    - action: notify.mobile_app_galaxy_s26_ultra
+      data:
+        title: 'Zigbee: niedostępne urządzenia'
+        message: 'Od 30 min brak kontaktu: {{ names | reject(''none'') | join('', '') }}. Najczęściej to wyczerpana
+          bateria.'
+        data:
+          tag: zigbee_unavailable
+mode: single

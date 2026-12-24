@@ -1,0 +1,61 @@
+# Live export from Home Assistant (automation id: homelab_hosty_zasilanie). Apply with homeassistant/apply_automations.py
+alias: 'Homelab: Proxmox / TrueNAS wyłączony'
+description: Na podstawie gniazdek z pomiarem (normalnie Proxmox >= 15 W, TrueNAS >= 18 W). G3 pominięty, bo wyłączany
+  celowo z dashboardu.
+triggers:
+- trigger: numeric_state
+  entity_id: sensor.proxmox_topton_fu02_power
+  below: 5
+  for: 00:03:00
+  id: 'off'
+  variables:
+    host: Proxmox
+- trigger: numeric_state
+  entity_id: sensor.proxmox_topton_fu02_power
+  above: 10
+  for: 00:02:00
+  id: 'on'
+  variables:
+    host: Proxmox
+- trigger: numeric_state
+  entity_id: sensor.truenas_topton_power
+  below: 5
+  for: 00:03:00
+  id: 'off'
+  variables:
+    host: TrueNAS
+- trigger: numeric_state
+  entity_id: sensor.truenas_topton_power
+  above: 10
+  for: 00:02:00
+  id: 'on'
+  variables:
+    host: TrueNAS
+conditions: []
+actions:
+- choose:
+  - conditions:
+    - condition: trigger
+      id: 'off'
+    sequence:
+    - action: notify.mobile_app_galaxy_s26_ultra
+      data:
+        title: '{{ host }} wyłączony'
+        message: '{{ host }} pobiera {{ trigger.to_state.state }} W od 3 min.'
+        data:
+          tag: host_{{ host }}
+          priority: high
+          ttl: 0
+  - conditions:
+    - condition: trigger
+      id: 'on'
+    - condition: template
+      value_template: '{{ trigger.from_state.state | float(0) < 5 }}'
+    sequence:
+    - action: notify.mobile_app_galaxy_s26_ultra
+      data:
+        title: '{{ host }} znowu działa'
+        message: Pobór {{ trigger.to_state.state }} W.
+        data:
+          tag: host_{{ host }}
+mode: parallel

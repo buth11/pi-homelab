@@ -1,0 +1,25 @@
+# Live export from Home Assistant (automation id: homelab_baterie). Apply with homeassistant/apply_automations.py
+alias: 'Zigbee: niskie baterie (podsumowanie dzienne)'
+triggers:
+- trigger: time
+  at: '18:00:00'
+conditions: []
+actions:
+- variables:
+    low: '{% set ns = namespace(o=[]) %}{% for s in states.sensor | selectattr(''attributes.device_class'', ''defined'')
+      | selectattr(''attributes.device_class'', ''eq'', ''battery'') %}{% if not s.entity_id.startswith(''sensor.galaxy'')
+      and s.state | is_number and s.state | float < 25 %}{% set ns.o = ns.o + [(device_attr(device_id(s.entity_id),
+      ''name_by_user'') or device_attr(device_id(s.entity_id), ''name'') or s.name) ~ '' '' ~ s.state ~ ''%''] %}{%
+      endif %}{% endfor %}{% for s in states.binary_sensor | selectattr(''entity_id'', ''search'', ''_battery_low$'')
+      | selectattr(''state'', ''eq'', ''on'') %}{% set ns.o = ns.o + [(device_attr(device_id(s.entity_id), ''name_by_user'')
+      or device_attr(device_id(s.entity_id), ''name'') or s.name) ~ '' (słaba bateria)''] %}{% endfor %}{{ ns.o
+      | unique | list }}'
+- condition: template
+  value_template: '{{ low | count > 0 }}'
+- action: notify.mobile_app_galaxy_s26_ultra
+  data:
+    title: Wymień baterie ({{ low | count }})
+    message: '{{ low | join('', '') }}'
+    data:
+      tag: baterie
+mode: single

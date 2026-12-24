@@ -176,3 +176,17 @@ sudo tailscale set --accept-routes=false    # back on the LAN
 `gh auth login` (HTTPS, keyring), then `gh auth setup-git` so git pushes
 through `gh`. Commit identity: `buth11` with the GitHub `noreply` address,
 the same as most of the history, so no real email lands in commits.
+
+## Home Assistant access
+
+`~/.config/homelab/` (folder `700`, files `600`, outside the Syncthing folder) holds:
+
+| File | What |
+|---|---|
+| `ha-token` | HA long-lived access token `claude-fedora-m2` (revoke in HA: profile → Security) |
+| `ha-backup-smb.pass` | password of TrueNAS user `habackup` (SMB share `ha-backups`) |
+| `ha-backup-encryption.key` | HA backup encryption key. **Also keep it in Vaultwarden**: backups cannot be restored without it |
+
+Write a token from the clipboard without pasting it into a terminal:
+`( umask 077; wl-paste -n > ~/.config/homelab/ha-token ); wl-copy --clear`.
+Details: [homeassistant/README.md](../homeassistant/README.md).

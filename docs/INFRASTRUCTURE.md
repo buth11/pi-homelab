@@ -70,6 +70,14 @@ on `local-path` for exactly this reason worth calling out.
 - 19 Zigbee devices / ~200 HA entities: 8× Nous A7Z + 4× Girier
   JR-ZPM01 metering plugs (also serve as mesh routers), 4× HOBEIAN
   temp/humidity, 1× Aqara weather, 1× Tuya air quality.
+- Address `192.168.50.173` (DHCP, not reserved yet). The TrueNAS backup share only allows that address.
+- **Automations and backups** (since 2026-12-24): see [homeassistant/README.md](../homeassistant/README.md).
+  10 automations are kept as YAML in `homeassistant/automations/` and pushed with
+  `homeassistant/apply_automations.py`. Daily encrypted backup at 04:00 goes to local storage and the
+  TrueNAS share `ha-backups` (`tank-bulk/backups/home-assistant`, user `habackup`).
+- Zigbee2MQTT **availability is enabled** (2026-12-24): battery devices go `unavailable` after 25 h without
+  a report, mains devices after 10 min. Before that, a dead sensor kept its last value in HA. A contact
+  sensor showed "open" for two days after a missed message; the Z2M restart re-synced it.
 
 ## Legacy NAS
 

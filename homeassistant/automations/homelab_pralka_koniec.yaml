@@ -1,0 +1,24 @@
+# Live export from Home Assistant (automation id: homelab_pralka_koniec). Apply with homeassistant/apply_automations.py
+alias: 'Urządzenia: Pralka skończyła'
+description: 'Start: pobór > 20 W przez 2 min. Koniec: < 4 W przez 00:05:00 (dobrane z historii cykli).'
+triggers:
+- trigger: numeric_state
+  entity_id: sensor.pralka_power
+  above: 20
+  for: 00:02:00
+conditions: []
+actions:
+- wait_for_trigger:
+  - trigger: numeric_state
+    entity_id: sensor.pralka_power
+    below: 4
+    for: 00:05:00
+  timeout: 05:00:00
+  continue_on_timeout: false
+- action: notify.mobile_app_galaxy_s26_ultra
+  data:
+    title: Pralka skończyła
+    message: Cykl zakończony.
+    data:
+      tag: pralka
+mode: single
